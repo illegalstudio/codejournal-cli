@@ -4,6 +4,7 @@ use anyhow::Result;
 use serde_json::json;
 
 pub(crate) mod pending;
+pub(crate) mod shown;
 pub(crate) mod update;
 
 pub(crate) fn noun(kind: &str) -> &str {

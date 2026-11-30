@@ -1,4 +1,4 @@
-use anyhow::{Result, bail};
+use anyhow::Result;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -29,12 +29,30 @@ pub fn legacy_created_at(path: &Path) -> Result<u64> {
         .as_secs())
 }
 
+/// A queued write that can no longer be replayed safely, whatever happens to the other ones.
+#[derive(Debug)]
+pub struct OutsideRetryWindow(&'static str);
+
+impl std::fmt::Display for OutsideRetryWindow {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.0)
+    }
+}
+
+impl std::error::Error for OutsideRetryWindow {}
+
 pub fn ensure_retryable(created_at: Option<u64>) -> Result<()> {
     let Some(seconds) = created_at else {
-        bail!("queued request creation time is unknown; inspect it before resubmitting");
+        return Err(OutsideRetryWindow(
+            "queued request creation time is unknown; inspect it before resubmitting",
+        )
+        .into());
     };
     if seconds > now().saturating_add(300) || now().saturating_sub(seconds) > RETENTION_SECONDS {
-        bail!("safe retry window has expired; check existing records before resubmitting");
+        return Err(OutsideRetryWindow(
+            "safe retry window has expired; check existing records before resubmitting",
+        )
+        .into());
     }
     Ok(())
 }

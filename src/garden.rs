@@ -61,15 +61,15 @@ pub fn run(
             );
         }
         Err(error)
-            if error
-                .downcast_ref::<crate::api::response_error::ResponseError>()
-                .is_some_and(|response| {
+            if crate::api::response_error::ResponseError::answer(&error).is_some_and(
+                |response| {
                     [
                         reqwest::StatusCode::NOT_FOUND,
                         reqwest::StatusCode::METHOD_NOT_ALLOWED,
                     ]
                     .contains(&response.status)
-                }) =>
+                },
+            ) =>
         {
             if args.after.is_some() || args.pending || args.scan_pages.is_some() {
                 bail!("This server does not support persistent garden reviews");

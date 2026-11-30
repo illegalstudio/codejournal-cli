@@ -61,6 +61,8 @@ pub fn run(id: &str, base: &str, json_mode: bool) -> Result<()> {
     body[field] = after.clone();
     let replaces = body.get("body").is_some_and(|value| !value.is_null());
     request.retry_at = None;
+    // The corrected write goes back into normal delivery.
+    request.set_aside = None;
     persist(&path, &request)?;
     let effect = if replaces {
         format!(

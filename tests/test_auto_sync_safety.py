@@ -37,24 +37,33 @@ class AutoSyncSafetyTest(AutoSyncCase):
         self.wait_for(lambda: not self.queue())
         self.assertEqual(Handler.calls[0][0], queued["id"])
 
-    def test_rejected_write_is_visible_and_preserves_the_entire_remaining_queue(self):
-        self.enqueue("First")
+    def set_aside(self):
+        return [json.loads(path.read_text()) for path in self.queue()
+                if "set_aside" in json.loads(path.read_text())]
+
+    def test_a_rejected_write_is_set_aside_and_independent_writes_are_delivered(self):
+        first = self.enqueue("First")
         self.enqueue("Second")
-        before = {path.name: path.read_bytes() for path in self.queue()}
         Handler.failures[:] = [422]
         self.cli("projects")
-        self.wait_for(lambda: self.saved().get("blocked"))
+        self.wait_for(lambda: len(self.queue()) == 1 and self.set_aside())
+        aside = self.set_aside()[0]
+        self.assertEqual((aside["id"], aside["body"]["title"]), (first["id"], "First"))
+        self.assertIn("synthetic rejection", aside["set_aside"]["error"])
+        self.assertEqual([body["title"] for _, body in Handler.applied], ["Second"])
         status = self.cli("status")
-        self.assertTrue(status["automatic_sync"]["blocked"])
-        self.assertIn("synthetic rejection", status["automatic_sync"]["last_error"])
-        self.assertEqual(status["pending_writes"], 2)
+        automatic = status["automatic_sync"]
+        self.assertFalse(automatic["blocked"])
+        self.assertEqual((automatic["set_aside"][0]["request_id"], automatic["set_aside"][0]["waiting"]),
+                         (first["id"], 0))
+        self.assertEqual(status["pending_writes"], 1)
         for _ in range(3):
             self.cli("projects")
-        self.assertEqual(len(Handler.calls), 1)
-        self.assertEqual({path.name: path.read_bytes() for path in self.queue()}, before)
+        self.assertEqual(len(Handler.calls), 2)
         self.cli("sync")
         self.assertEqual(self.queue(), [])
-        self.assertEqual([body["title"] for _, body in Handler.applied], ["First", "Second"])
+        self.assertEqual([body["title"] for _, body in Handler.applied], ["Second", "First"])
+        self.assertNotIn("set_aside", self.cli("status")["automatic_sync"])
 
     def test_expired_request_remains_untouched_without_any_network_replay(self):
         self.enqueue()
@@ -62,26 +71,26 @@ class AutoSyncSafetyTest(AutoSyncCase):
         request = json.loads(path.read_text())
         request["created_at"] = int(time.time()) - 91 * 86400
         path.write_text(json.dumps(request))
-        before = path.read_bytes()
         self.cli("projects")
-        self.wait_for(lambda: self.saved().get("blocked"))
-        self.assertIn("safe retry window has expired", self.saved()["last_error"])
-        self.assertEqual(path.read_bytes(), before)
+        self.wait_for(lambda: self.set_aside())
+        aside = self.set_aside()[0]
+        self.assertIn("safe retry window has expired", aside["set_aside"]["error"])
+        self.assertEqual({key: aside[key] for key in request}, request)
         self.assertEqual(Handler.calls, [])
 
-    def test_evicted_response_preserves_pending_writes_without_automatic_resubmission(self):
-        self.enqueue("Accepted before response eviction")
+    def test_evicted_response_preserves_its_write_without_automatic_resubmission(self):
+        evicted = self.enqueue("Accepted before response eviction")
         self.enqueue("Later")
-        before = {path.name: path.read_bytes() for path in self.queue()}
         Handler.failures[:] = [410]
         self.cli("projects")
-        self.wait_for(lambda: self.saved().get("blocked"))
-        self.assertIn("saved response was released", self.saved()["last_error"])
+        self.wait_for(lambda: len(self.queue()) == 1 and self.set_aside())
+        aside = self.set_aside()[0]
+        self.assertEqual(aside["id"], evicted["id"])
+        self.assertIn("saved response was released", aside["set_aside"]["error"])
         for _ in range(3):
             self.cli("projects")
-        self.assertEqual(len(Handler.calls), 1)
-        self.assertEqual(Handler.applied, [])
-        self.assertEqual({path.name: path.read_bytes() for path in self.queue()}, before)
+        self.assertEqual(len(Handler.calls), 2)
+        self.assertEqual([body["title"] for _, body in Handler.applied], ["Later"])
 
     def test_unbound_legacy_queue_blocks_later_writes_until_explicit_verified_sync(self):
         self.enqueue("Legacy")

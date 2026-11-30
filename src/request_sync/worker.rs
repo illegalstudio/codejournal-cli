@@ -20,7 +20,8 @@ pub fn run(server: Option<&str>, origin: &str) -> Result<()> {
     let mut saved = state::load(&scope)?;
     crate::watches::process::install_signals();
     loop {
-        if scope.pending()? == 0 {
+        // Writes set aside after a rejection wait for a person, so they do not keep a worker alive.
+        if scope.deliverable()? == 0 {
             saved.next_retry_at = None;
             saved.last_error = None;
             saved.blocked = false;
@@ -28,7 +29,7 @@ pub fn run(server: Option<&str>, origin: &str) -> Result<()> {
             state::save(&scope, &saved)?;
             drop(lock);
             // Recheck after releasing ownership so a concurrent enqueue cannot lose its wakeup.
-            if scope.pending()? > 0 {
+            if scope.deliverable()? > 0 {
                 super::wake(&api, &scope.tenant)?;
             }
             return Ok(());
@@ -43,8 +44,9 @@ pub fn run(server: Option<&str>, origin: &str) -> Result<()> {
         let mut write_failed = false;
         let delivery = (|| {
             let requests =
-                request_outbox::delivery::flush(&api, Some((&scope.tenant, &scope.origin)), 50)
-                    .inspect_err(|_| write_failed = true)?;
+                request_outbox::pass::flush(&api, Some((&scope.tenant, &scope.origin)), 50)
+                    .inspect_err(|_| write_failed = true)?
+                    .sent;
             let hooks = if scope.pending_hooks()? > 0 {
                 crate::outbox_flush::run(&api, &scope.tenant)?
             } else {
@@ -76,9 +78,9 @@ pub fn run(server: Option<&str>, origin: &str) -> Result<()> {
                 saved.next_retry_at =
                     delay.map(|seconds| request_age::now().saturating_add(seconds));
                 saved.blocked = delay.is_none();
-                // Delivery stops at the first failure, so the oldest write is the rejected one.
+                // Delivery stops at a failure that concerns every write, at the oldest one it tried.
                 saved.blocked_request = (saved.blocked && write_failed)
-                    .then(|| scope.writes().ok()?.into_iter().next())
+                    .then(|| scope.deliverable_writes().ok()?.into_iter().next())
                     .flatten()
                     .map(|request| request.id);
             }

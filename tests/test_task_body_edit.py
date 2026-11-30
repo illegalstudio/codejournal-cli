@@ -32,4 +32,6 @@ class TaskBodyEditTest(AuditCase):
         with patch.object(Handler, 'do_PATCH', lambda handler: handler.reply(409, {'message': 'Task body changed'})):
             failed = self.cli('sync')
         self.assertNotEqual(failed.returncode, 0)
-        self.assertEqual(path.read_bytes(), original)
+        kept = json.loads(path.read_bytes())
+        self.assertIn('Task body changed', kept.pop('set_aside')['error'])
+        self.assertEqual(kept, json.loads(original))

@@ -45,6 +45,21 @@ fn view(kind: &str, fields: &str, target: &[String]) -> Result<Value> {
     Ok(serde_json::from_str(&gh(&args)?)?)
 }
 
+/// Stands in for a diff GitHub refused, for example one over its line limit, so the guest still
+/// gets the description and discussion and knows where to read the changes.
+fn without_diff(reference: &str, record: &Value, error: &anyhow::Error) -> String {
+    let (base, head) = (
+        record["baseRefName"].as_str().unwrap_or("BASE"),
+        record["headRefName"].as_str().unwrap_or("HEAD"),
+    );
+    eprintln!(
+        "warning: GitHub refused the diff of {reference} ({error:#}); attaching its description and discussion without the diff."
+    );
+    format!(
+        "[GitHub refused this diff ({error:#}). Read the changes in the checkout instead: git diff origin/{base}...origin/{head} after fetching both branches, or git diff {base}...HEAD on the pull request branch.]"
+    )
+}
+
 /// The record as Markdown, with its URL: description, discussion and, for a pull request, the diff.
 pub fn read(reference: &str) -> Result<(String, String)> {
     let target = target(reference)?;
@@ -57,7 +72,8 @@ pub fn read(reference: &str) -> Result<(String, String)> {
         Ok(record) => {
             let mut args = vec!["pr".to_owned(), "diff".to_owned()];
             args.extend(target.iter().cloned());
-            (record, Some(gh(&args)?))
+            let diff = gh(&args).unwrap_or_else(|error| without_diff(reference, &record, &error));
+            (record, Some(diff))
         }
         Err(pull_error) => match view(
             "issue",

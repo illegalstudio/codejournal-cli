@@ -59,7 +59,9 @@ class LogAmendmentTest(AuditCase):
             failed = self.cli('sync')
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn('Work log changed', failed.stderr)
-        self.assertEqual(files[0].read_bytes(), original)
+        kept = json.loads(files[0].read_bytes())
+        self.assertIn('Work log changed', kept.pop('set_aside')['error'])
+        self.assertEqual(kept, queued)
 
     def test_unconfirmed_amendment_fails_and_show_exposes_revision(self):
         result = self.cli('log', 'update', RESOURCE, '--base', '2', '--status', 'done')

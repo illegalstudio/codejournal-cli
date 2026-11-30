@@ -101,7 +101,12 @@ fn attempt(
     }
     let value = match response.json() {
         Ok(value) => crate::api::sanitized(value),
-        Err(_) if can_queue && status.is_success() => return queued(request),
+        // A router's 404 page in front of a stopped application is an outage, not an answer.
+        Err(_)
+            if can_queue && (status.is_success() || status == reqwest::StatusCode::NOT_FOUND) =>
+        {
+            return queued(request);
+        }
         Err(_) => bail!(
             "write not queued (request {}): API returned {status} with invalid JSON",
             request.id
@@ -140,10 +145,16 @@ pub fn replay(api: &Api, request: &PendingRequest) -> Result<Value> {
     Ok(value)
 }
 
+/// Whether a new write must join the queue: an earlier write of its scope is still in line, or a
+/// write set aside after a rejection changes the same record.
 fn has_prior_request(api: &Api, request: &PendingRequest) -> Result<bool> {
     let tenant = request.path.split('/').nth(4).unwrap_or("");
     let origin = request.origin.as_deref().unwrap_or("");
-    Ok(request_outbox::entries()?
-        .iter()
-        .any(|(_, prior)| request_outbox::delivery::matches(prior, api.server(), tenant, origin)))
+    let mut writes = request_outbox::entries()?
+        .into_iter()
+        .map(|(_, prior)| prior)
+        .filter(|prior| request_outbox::delivery::matches(prior, api.server(), tenant, origin))
+        .collect::<Vec<_>>();
+    writes.push(request.clone());
+    Ok(request_outbox::hold::waits_for(&writes, writes.len() - 1).is_some())
 }

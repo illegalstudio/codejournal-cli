@@ -39,28 +39,6 @@ pub(super) fn delivery_lock() -> Result<File> {
         .open(directory()?.join(".flush.lock"))?)
 }
 
-pub fn flush(api: &Api, scope: Option<(&str, &str)>, limit: usize) -> Result<usize> {
-    let lock = delivery_lock()?;
-    if lock.try_lock_exclusive().is_err() {
-        return Ok(0);
-    }
-    let mut count = 0;
-    for (path, request) in entries()? {
-        if request.server != api.server()
-            || scope
-                .is_some_and(|(tenant, origin)| !matches(&request, api.server(), tenant, origin))
-        {
-            continue;
-        }
-        if count == limit {
-            break;
-        }
-        deliver(api, &path, &request, scope.is_some())?;
-        count += 1;
-    }
-    Ok(count)
-}
-
 pub fn retry(api: &Api, tenant: &str, id: &str) -> Result<String> {
     ensure!(
         !api.offline(),
@@ -86,18 +64,32 @@ pub fn retry(api: &Api, tenant: &str, id: &str) -> Result<String> {
         "request ID is missing or ambiguous in the current credential scope"
     );
     let (path, request) = candidates[0];
-    if let Some((first, earlier)) = scope.first() {
-        ensure!(
-            first == path,
+    let writes = scope
+        .iter()
+        .map(|(_, item)| item.clone())
+        .collect::<Vec<_>>();
+    let index = scope.iter().position(|(item, _)| item == path).unwrap_or(0);
+    if let Some(earlier) = super::hold::waits_for(&writes, index) {
+        bail!(
             "earlier queued request {} must be delivered first",
             earlier.id
         );
     }
-    deliver(api, path, request, true)?;
+    if let Err(error) = deliver(api, path, request, true) {
+        if super::pass::rejected_for_good(&error) {
+            super::pass::set_aside(path, request, &error)?;
+        }
+        return Err(error);
+    }
     Ok(request.id.clone())
 }
 
-fn deliver(api: &Api, path: &Path, request: &PendingRequest, require_bound: bool) -> Result<()> {
+pub(super) fn deliver(
+    api: &Api,
+    path: &Path,
+    request: &PendingRequest,
+    require_bound: bool,
+) -> Result<()> {
     if let Err(error) = replay(api, request, require_bound) {
         if let Some(delay) = error
             .downcast_ref::<crate::api::response_error::ResponseError>()

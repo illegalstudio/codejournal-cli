@@ -1,27 +1,26 @@
 use crate::api::Api;
 use crate::plan_history;
-use anyhow::{Context, Result};
-use serde_json::Value;
+use anyhow::{Context, Result, bail};
+use lines::text;
 
+mod lines;
 pub(crate) mod size;
 
 fn noun(kind: &str) -> &str {
     if kind == "docs" { "doc" } else { "plan" }
 }
-fn text(value: &Value) -> &str {
-    value.as_str().unwrap_or("")
-}
-fn ref_label(item: &Value) -> String {
-    format!("{}:{}", text(&item["kind"]), text(&item["value"]))
-}
-/// A comma-separated list, or "(none)" so an empty list is visible.
-fn labels(value: &Value, label: impl Fn(&Value) -> String) -> String {
-    let items: Vec<_> = value.as_array().into_iter().flatten().map(label).collect();
-    if items.is_empty() {
-        "(none)".to_owned()
-    } else {
-        items.join(", ")
-    }
+
+/// Which part of a plan or doc to show.
+pub struct Selection {
+    pub revision: Option<u32>,
+    pub history: bool,
+    pub all_revisions: bool,
+    pub before_revision: Option<u32>,
+    pub body_only: bool,
+    pub section: Option<String>,
+    pub max_lines: Option<u32>,
+    /// Refuse a cached copy when the server cannot be reached.
+    pub fresh: bool,
 }
 
 pub fn show(
@@ -29,15 +28,19 @@ pub fn show(
     tenant: &str,
     kind: &str,
     id: &str,
-    revision: Option<u32>,
-    history: bool,
-    all_revisions: bool,
-    before_revision: Option<u32>,
-    body_only: bool,
-    section: Option<String>,
-    max_lines: Option<u32>,
+    selection: Selection,
     json_mode: bool,
 ) -> Result<()> {
+    let Selection {
+        revision,
+        history,
+        all_revisions,
+        before_revision,
+        body_only,
+        section,
+        max_lines,
+        fresh,
+    } = selection;
     let mut params = Vec::new();
     if let Some(number) = revision {
         params.push(("revision", number.to_string()));
@@ -63,11 +66,20 @@ pub fn show(
         .map(|query| format!("?{query}"))
         .unwrap_or_default();
     let result = api.get(&format!("/api/v1/tenants/{tenant}/{kind}/{id}{query}"))?;
+    let cached = result["cached"] == true;
+    if fresh && cached {
+        bail!(
+            "the server could not be reached, and --fresh refuses the cached copy; retry when it answers"
+        );
+    }
     anyhow::ensure!(
         !selected || result["body_selection"].is_object(),
         "this server does not support bounded section reads; update the server"
     );
     let item = &result[noun(kind)];
+    if revision.is_none() && !history && !all_revisions {
+        crate::plan_write::shown::remember(api, tenant, item, cached);
+    }
     if body_only && !json_mode {
         crate::stdout::println!("{}", item["body"].as_str().context("missing body")?);
         return Ok(());
@@ -85,12 +97,13 @@ pub fn show(
         format!("status:    {}", text(&item["status"])),
         format!("revision:  {}", item["revision"]),
         format!("updated:   {}", text(&item["updated_at"])),
-        format!("refs:      {}", labels(&item["refs"], ref_label)),
+        format!("refs:      {}", lines::refs(&item["refs"])),
     ];
+    lines.extend(lines::cache(&result));
     if kind == "docs" {
         lines.push(format!(
             "topics:    {}",
-            labels(&item["topics"], |topic| text(topic).to_owned())
+            lines::labels(&item["topics"], |topic| text(topic).to_owned())
         ));
     }
     if selected {

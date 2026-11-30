@@ -72,7 +72,7 @@ fn launch_attempt(id: &str, recover: bool, timeout: Option<f64>) -> Result<Value
         let mut child = child;
         let _ = child.wait();
     });
-    let until = Instant::now() + Duration::from_secs(5);
+    let started = Instant::now();
     loop {
         let current = store::get(&store::open()?, id)?;
         if current["guest_pid"].is_number()
@@ -91,9 +91,40 @@ fn launch_attempt(id: &str, recover: bool, timeout: Option<f64>) -> Result<Value
             return reads::snapshot(&read, false);
         }
         ensure!(
-            Instant::now() < until,
+            still_starting(
+                started.elapsed(),
+                process::alive(&json!(pid)),
+                text(&current, "status")
+            ),
             "delegation {id} startup was not confirmed; inspect cj delegation status {id}"
         );
         std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+/// Whether to keep waiting for the guest. Preparing a sandbox can take longer than the first
+/// five seconds, so the wait goes on while the supervisor this launch started is alive and still
+/// starting the guest, instead of reporting a failure for a delegation that is about to run.
+fn still_starting(elapsed: Duration, supervisor_alive: bool, status: &str) -> bool {
+    elapsed < Duration::from_secs(5)
+        || (elapsed < Duration::from_secs(60)
+            && supervisor_alive
+            && matches!(status, "starting" | "recovering"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::still_starting;
+    use std::time::Duration;
+
+    #[test]
+    fn a_live_supervisor_that_is_still_starting_gets_more_time_than_a_dead_one() {
+        let seconds = Duration::from_secs;
+        assert!(still_starting(seconds(2), false, "starting"));
+        assert!(still_starting(seconds(12), true, "starting"));
+        assert!(still_starting(seconds(12), true, "recovering"));
+        assert!(!still_starting(seconds(12), false, "starting"));
+        assert!(!still_starting(seconds(12), true, "waiting_for_host"));
+        assert!(!still_starting(seconds(61), true, "starting"));
     }
 }

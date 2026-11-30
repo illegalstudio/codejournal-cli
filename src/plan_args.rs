@@ -86,6 +86,11 @@ pub enum PlanAction {
         section: Option<String>,
         #[arg(long, conflicts_with_all = ["history", "all_revisions", "before_revision"], value_parser = clap::value_parser!(u32).range(1..=500), help = "Bound the selected body to this many lines")]
         max_lines: Option<u32>,
+        #[arg(
+            long,
+            help = "Fail instead of showing a cached copy when the server cannot be reached"
+        )]
+        fresh: bool,
     },
     Update {
         id: String,

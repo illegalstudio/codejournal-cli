@@ -4,10 +4,12 @@ use crate::{
 };
 use anyhow::Result;
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
 
+mod changes;
 mod discovery;
 pub(crate) mod stale;
+
+pub use changes::changed_files;
 
 pub fn load(api: &Api, base: &str, cache_path: &str, mut body: Value) -> Result<Value> {
     if body["session"].is_null()
@@ -60,6 +62,9 @@ pub fn load(api: &Api, base: &str, cache_path: &str, mut body: Value) -> Result<
     }
     match api.post_noqueue(&format!("{base}/brief"), &body) {
         Ok(result) => {
+            if !audit {
+                crate::log_cache::keep_listed(api, base, &result);
+            }
             let _ = crate::project_commands::archive::remember(api, base, &result);
             let _ = api_cache::write(api.server(), &api.token, &cache_path, &result);
             let _ = api_cache::write(api.server(), &api.token, &shared_cache, &result);
@@ -80,13 +85,13 @@ pub fn load(api: &Api, base: &str, cache_path: &str, mut body: Value) -> Result<
                 .map(|result| localize(result, "remote", &body))
         }
         Err(error)
-            if error
-                .downcast_ref::<crate::api::response_error::ResponseError>()
-                .is_some_and(|response| {
+            if crate::api::response_error::ResponseError::answer(&error).is_some_and(
+                |response| {
                     response.status.is_client_error()
                         && !crate::api_status::deferred(response.status)
                         && response.status != reqwest::StatusCode::REQUEST_TIMEOUT
-                }) =>
+                },
+            ) =>
         {
             Err(error)
         }
@@ -121,41 +126,4 @@ fn localize(mut result: Value, mode: &str, policy: &Value) -> Value {
     result["pending_outbox"] =
         Value::from(outbox::pending().unwrap_or(0) + request_outbox::pending().unwrap_or(0));
     result
-}
-
-pub fn changed_files() -> Option<Value> {
-    git::root()?;
-    let branch = git::output(&["symbolic-ref", "--quiet", "--short", "HEAD"]);
-    let base = ["origin/main", "origin/master", "main", "master"]
-        .into_iter()
-        .find(|candidate| git::output(&["rev-parse", "--verify", candidate]).is_some())
-        .map(str::to_owned);
-    let mut files = BTreeSet::new();
-    let mut compared = None;
-    if let (Some(branch), Some(base)) = (&branch, &base) {
-        if branch != base.trim_start_matches("origin/") {
-            if let Some(merge_base) = git::output(&["merge-base", "HEAD", base]) {
-                compared = Some(base.clone());
-                add_lines(
-                    &mut files,
-                    git::output(&["diff", "--name-only", &merge_base, "HEAD"]),
-                );
-            }
-        }
-    }
-    add_lines(&mut files, git::output(&["diff", "--name-only", "HEAD"]));
-    add_lines(
-        &mut files,
-        git::output(&["ls-files", "--others", "--exclude-standard"]),
-    );
-    Some(json!({"branch": branch, "compared_to": compared,
-        "files": files.into_iter().take(1000).collect::<Vec<_>>()}))
-}
-
-fn add_lines(files: &mut BTreeSet<String>, text: Option<String>) {
-    for line in text.unwrap_or_default().lines() {
-        if !line.is_empty() {
-            files.insert(line.to_owned());
-        }
-    }
 }

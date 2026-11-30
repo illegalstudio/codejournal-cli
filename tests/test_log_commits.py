@@ -1,3 +1,4 @@
+import time
 import unittest
 import test_session_feedback as sessions
 
@@ -85,6 +86,38 @@ class LogCommitsTest(unittest.TestCase):
         self.assertIn("cj log update cccccccc --add-ref commit:SHA", result)
         logs = [body for path, body in sessions.Handler.calls if path.endswith("/logs")]
         self.assertEqual(logs[-1]["refs"], [{"kind": "commit", "value": captured}])
+
+    def test_a_commit_whose_output_line_never_reached_the_hook_is_found_in_the_reflog(self):
+        # Codex runs the hook of a command that outlived its first wait with only the output
+        # collected afterwards, so the "[branch sha] subject" line is missing.
+        case = self.fixture
+        case.hook("SessionStart", "session-one")
+        time.sleep(1.05)
+        (case.repo / "other.txt").write_text("other\n")
+        case.git("add", "other.txt")
+        case.git("commit", "-m", "Someone else's change")
+        (case.repo / "mine.txt").write_text("mine\n")
+        case.git("add", "mine.txt")
+        case.git("commit", "-m", "My change")
+        sha = case.git("rev-parse", "HEAD")
+        pushed = "To example.test:repo.git\n   1111111..2222222  HEAD -> main\n"
+        case.hook("PostToolUse", "session-one", "git add mine.txt && git commit -m 'My change' && git push origin HEAD", pushed)
+        result = case.cli("log", "add", "--title", "Done", "--body", "Done")
+        self.assertNotIn("HEAD changed outside", result)
+        logs = [body for path, body in sessions.Handler.calls if path.endswith("/logs")]
+        self.assertEqual(logs[-1]["refs"], [{"kind": "commit", "value": sha}])
+
+    def test_a_commit_from_before_the_turn_is_not_inferred_from_a_later_commit_command(self):
+        case = self.fixture
+        earlier, _ = self.commit()
+        time.sleep(1.05)
+        case.hook("UserPromptSubmit", "session-one")
+        case.hook("PostToolUse", "session-one", "git commit -m 'My change'", "nothing to commit, working tree clean")
+        case.hook("PostToolUse", "session-one", "git commit --amend --no-edit", "")
+        case.cli("log", "add", "--title", "Done", "--body", "Done", "--ref", f"commit:{earlier}")
+        case.cli("log", "add", "--title", "Next", "--body", "Next")
+        logs = [body for path, body in sessions.Handler.calls if path.endswith("/logs")]
+        self.assertEqual(logs[-1]["refs"], [])
 
     def test_automatic_reference_overflow_keeps_the_remaining_commits_pending(self):
         import json

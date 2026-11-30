@@ -1,4 +1,5 @@
 import json
+import threading
 import time
 from unittest.mock import patch
 from feedback_audit_support import AuditCase, Handler, RESOURCE
@@ -30,11 +31,12 @@ class ReadDiagnosticsTest(AuditCase):
                 self.assertNotIn("Private synthetic", result.stderr)
                 self.assertNotIn("synthetic", result.stderr.split("GET ")[-1].split(")")[0])
 
-    def test_empty_404_explains_configuration_registration_and_endpoint_compatibility(self):
+    def test_an_html_404_is_explained_as_an_unreachable_application(self):
         with patch.object(Handler, "do_POST", lambda h: raw(h, 404, body=b"")):
             result = self.cli("--project", "fixture", "brief")
         self.assertNotEqual(result.returncode, 0)
-        for detail in ["HTTP 404", "Content-Type text/html", "/projects/fixture/brief", "cj status", "cj projects", "endpoint"]:
+        for detail in ["HTTP 404", "Content-Type text/html", "/projects/fixture/brief",
+                       "did not come from the Code Journal API", "probably down or restarting"]:
             self.assertIn(detail, result.stderr)
         self.assertEqual(len(Handler.calls), 1)
 
@@ -72,13 +74,18 @@ class ReadDiagnosticsTest(AuditCase):
         self.assertNotIn("session", body)
 
     def test_first_brief_times_out_once_and_reports_unavailable_context(self):
+        answered = threading.Event()
+
         def slow(handler):
             handler.rfile.read(int(handler.headers["Content-Length"]))
             time.sleep(5.5)
             raw(handler, 503)
+            answered.set()
         start = time.monotonic()
         with patch.object(Handler, "do_POST", slow):
             result = self.cli("--project", "fixture", "brief")
+        # The late answer must not land among the next test's recorded calls.
+        self.addCleanup(answered.wait, 2)
         self.assertLess(time.monotonic() - start, 6.5)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("No cached response", result.stderr)

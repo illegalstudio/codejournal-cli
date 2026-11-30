@@ -80,8 +80,8 @@ pub fn sync(api: &Api, json_mode: bool) -> Result<()> {
     let hooks = outbox_flush::run(api, &tenant)?;
     let requests = request_outbox::flush(api);
     let resumed = crate::watches::recovery::resume(api, &tenant)?;
-    let flushed = hooks.sent
-        + requests.map_err(|error| crate::request_sync::blockage::explain(api, error))?;
+    let requests = requests.map_err(|error| crate::request_sync::blockage::explain(api, error))?;
+    let flushed = hooks.sent + requests.sent;
     crate::request_sync::status::synchronized(api, &tenant, hooks.expired)?;
     let reconciliation = crate::watches::recovery::reconcile(api, &tenant);
     let reconciled = reconciliation.is_ok();
@@ -110,6 +110,11 @@ pub fn sync(api: &Api, json_mode: bool) -> Result<()> {
         notices.push(format!(
             "{other} queued write(s) belong to other servers and remain pending; inspect them with cj outbox list"
         ));
+    }
+    if let Some(error) =
+        crate::request_sync::blockage::unresolved(&requests.set_aside, requests.held)
+    {
+        return Err(error);
     }
     let text = if notices.is_empty() {
         if resumed == 0 && lost == 0 {

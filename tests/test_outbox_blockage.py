@@ -17,38 +17,49 @@ def patch_task(self):
 
 
 class OutboxBlockageTest(AutoSyncCase):
-    def edit(self, *content):
-        return self.cli("--offline", "task", "edit", TASK[:8], "--base", STALE, *content)
+    def edit(self, *content, base=STALE):
+        return self.cli("--offline", "task", "edit", TASK[:8], "--base", base, *content)
 
-    def test_a_rejected_write_is_named_in_later_receipts_and_repaired_by_rebase(self):
+    def marked(self, request_id):
+        return any(json.loads(path.read_text()).get("set_aside") for path in self.queue()
+                   if json.loads(path.read_text())["id"] == request_id)
+
+    def test_a_rejected_edit_is_set_aside_while_other_writes_go_and_its_record_waits(self):
         with patch.object(Handler, "do_PATCH", patch_task, create=True):
             first = self.edit("--append-body", "Synthetic context")
             self.cli("projects")
-            self.wait_for(lambda: self.saved().get("blocked"))
-            self.assertEqual(self.saved()["blocked_request"], first["id"])
-            later = self.cli("add", "--kind", "discovery", "--title", "Later", "--body", "Synthetic")
-            behind = later["queued_behind"]
-            self.assertEqual((behind["request_id"], behind["ahead"], behind["rejected"]), (first["id"], 1, True))
+            self.wait_for(lambda: self.marked(first["id"]))
+            independent = self.cli("add", "--kind", "discovery", "--title", "Later", "--body", "Synthetic")
+            self.assertFalse(independent["queued"])
+            self.assertEqual([body["title"] for _, body in Handler.applied], ["Later"])
+            same = self.edit("--append-body", "More context", base=CURRENT)
+            behind = same["queued_behind"]
+            self.assertEqual((behind["request_id"], behind["ahead"], behind["rejected"], behind["set_aside"]),
+                             (first["id"], 1, True, True))
             self.assertIn("Task changed", behind["error"])
-            for part in ["It is not being delivered", f"cj outbox rebase {first['id'][:8]} --base VERSION",
-                         f"cj outbox drop {first['id'][:8]}"]:
-                self.assertIn(part, later["next"])
-            blocked = self.cli("status")["automatic_sync"]["blocked_request"]
-            self.assertEqual(blocked["request_id"], first["id"])
+            for part in ["same record as an earlier queued write the server rejected",
+                         f"cj outbox rebase {first['id'][:8]} --base VERSION", f"cj outbox drop {first['id'][:8]}"]:
+                self.assertIn(part, same["next"])
+            aside = self.cli("status")["automatic_sync"]["set_aside"]
+            self.assertEqual([(item["request_id"], item["waiting"]) for item in aside], [(first["id"], 1)])
             failed = self.cli("sync", check=False)
             self.assertNotEqual(failed.returncode, 0)
-            self.assertIn(f"the outbox is blocked by write {first['id'][:8]}", failed.stderr)
+            for part in ["1 queued write(s) were set aside", "1 later write(s) to the same records wait",
+                         f"write {first['id'][:8]}", "Task changed"]:
+                self.assertIn(part, failed.stderr)
             names = [path.name for path in self.queue()]
             result = self.cli("outbox", "rebase", first["id"][:8], "--base", CURRENT)
             self.assertEqual((result["rebased"], result["field"], result["from"], result["to"],
                               result["replaces_body"], result["sent"]),
                              (first["id"], "based_on", STALE, CURRENT, False, False))
             self.assertEqual([path.name for path in self.queue()], names)
+            self.assertFalse(self.marked(first["id"]))
             self.cli("sync")
             self.assertEqual(self.queue(), [])
-            delivered = [call for call in Handler.calls if call[0] == first["id"]][-1]
-            self.assertEqual((delivered[2]["based_on"], delivered[2]["append_body"]), (CURRENT, "Synthetic context"))
-            self.assertNotIn("blocked_request", self.cli("status")["automatic_sync"])
+            delivered = [call[2] for call in Handler.calls if call[1].endswith(TASK[:8])]
+            self.assertEqual([(body["based_on"], body["append_body"]) for body in delivered[-2:]],
+                             [(CURRENT, "Synthetic context"), (CURRENT, "More context")])
+            self.assertNotIn("set_aside", self.cli("status")["automatic_sync"])
 
     def test_rebase_refuses_writes_without_a_base_and_warns_about_replacements(self):
         plain = self.enqueue()

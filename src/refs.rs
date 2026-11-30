@@ -11,6 +11,9 @@ pub const ADD_HELP: &str = "Add a reference and keep the existing ones, repeatab
 
 pub const TOPICS_HELP: &str = "Docs only: the existing topics this doc covers, comma-separated, replacing the declared list. The brief stops proposing a new doc for a covered topic.";
 
+/// The most unique references the server keeps on one record.
+pub const LIMIT: usize = 30;
+
 pub fn parse_all(values: &[String]) -> Result<Vec<Value>> {
     let mut parsed = Vec::new();
     for value in values {
@@ -19,7 +22,7 @@ pub fn parse_all(values: &[String]) -> Result<Vec<Value>> {
             parsed.push(item);
         }
     }
-    if parsed.len() > 30 {
+    if parsed.len() > LIMIT {
         bail!(
             "at most 30 references are allowed; group related paths under a subsystem or split the document, without dropping sources silently"
         );

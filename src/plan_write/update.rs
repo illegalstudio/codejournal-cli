@@ -44,6 +44,9 @@ pub fn run(
     {
         bail!("nothing to update; pass Markdown, --title, --ref, --add-ref, --topics, or --note");
     }
+    if let Some(base) = based_on.filter(|_| !markdown.is_empty()) {
+        super::shown::check(api, tenant, noun(kind), id, base)?;
+    }
     let mut payload = json!({"note": content.note, "based_on": based_on,
         "agent": attribution::agent(agent.as_deref()), "host": attribution::host()});
     if let Some(title) = content.title {

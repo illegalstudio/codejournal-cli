@@ -46,7 +46,8 @@ pub fn run(action: OutboxAction, json_mode: bool, server: Option<&str>) -> Resul
             let requests = request_outbox::entries()?.into_iter()
                 .filter(|(_, item)| server.as_ref().is_none_or(|server| item.server == server.trim_end_matches('/')))
                 .map(|(_, item)| {
-                    let mut value = json!({"id": item.id, "server": item.server, "method": item.method, "path": item.path});
+                    let mut value = json!({"id": item.id, "server": item.server, "method": item.method, "path": item.path,
+                        "set_aside": item.set_aside.as_ref().map(|aside| json!({"at": aside.at, "error": aside.error}))});
                     if body { value["body"] = crate::api::sanitized(item.body.unwrap_or_default()); }
                     value
                 }).collect::<Vec<_>>();
@@ -60,6 +61,9 @@ pub fn run(action: OutboxAction, json_mode: bool, server: Option<&str>) -> Resul
                         item["path"].as_str().unwrap_or(""),
                         item["server"].as_str().unwrap_or("")
                     );
+                    if let Some(error) = item["set_aside"]["error"].as_str() {
+                        text.push_str(&format!("\n  set aside, the server rejected it: {error}"));
+                    }
                     if body {
                         text.push_str(&format!(
                             "\n{}",

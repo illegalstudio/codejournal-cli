@@ -38,6 +38,13 @@ pub fn run(
     }
     let query = reqwest::Url::parse_with_params("http://local/", &params)?;
     let mut result = api.get(&format!("{base}?{}", query.query().unwrap_or("")))?;
+    if result["cached"] != true {
+        crate::log_cache::remember(
+            api,
+            tenant,
+            result["logs"].as_array().map_or(&[][..], Vec::as_slice),
+        );
+    }
     crate::output::discovery::list(
         &mut result,
         "logs",

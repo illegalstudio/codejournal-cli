@@ -96,7 +96,7 @@ pub fn resolve_commit(cwd: &Path, sha: &str) -> Option<String> {
     )
 }
 
-fn command(cwd: &Path, args: &[&str]) -> Option<String> {
+pub(crate) fn command(cwd: &Path, args: &[&str]) -> Option<String> {
     let result = Command::new("git")
         .arg("-C")
         .arg(cwd)

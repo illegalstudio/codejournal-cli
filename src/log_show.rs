@@ -3,7 +3,26 @@ use anyhow::Result;
 use serde_json::Value;
 
 pub fn run(api: &Api, tenant: &str, id: &str, body_only: bool, json_mode: bool) -> Result<()> {
-    let result = api.get(&format!("/api/v1/tenants/{tenant}/logs/{id}"))?;
+    let result = match api.get(&format!("/api/v1/tenants/{tenant}/logs/{id}")) {
+        Ok(result) => {
+            if result["cached"] != true {
+                crate::log_cache::remember(api, tenant, std::slice::from_ref(&result["log"]));
+            }
+            result
+        }
+        Err(error)
+            if error
+                .downcast_ref::<crate::api_read::NoCachedResponse>()
+                .is_some() =>
+        {
+            let log = crate::log_cache::find(api, tenant, id).ok_or(error)?;
+            eprintln!(
+                "The server could not be reached; showing the copy of this log kept from a recent brief or log read, which may be outdated."
+            );
+            serde_json::json!({"log": log, "cached": true})
+        }
+        Err(error) => return Err(error),
+    };
     let log = &result["log"];
     if body_only && !json_mode {
         crate::stdout::println!("{}", text(&log["body"]));

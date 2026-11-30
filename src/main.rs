@@ -74,6 +74,7 @@ mod knowledge;
 mod knowledge_args;
 mod knowledge_mutations;
 mod log_args;
+mod log_cache;
 mod log_commits;
 mod log_list;
 mod log_show;

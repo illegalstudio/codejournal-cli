@@ -28,6 +28,6 @@ fn unregistered(result: &Result<Value>) -> bool {
     result
         .as_ref()
         .err()
-        .and_then(|error| error.downcast_ref::<ResponseError>())
+        .and_then(ResponseError::answer)
         .is_some_and(|error| error.status == StatusCode::NOT_FOUND)
 }

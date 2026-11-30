@@ -32,6 +32,12 @@ if args[:3] == ["pr", "view", "7"]:
         "headRefName": "fix", "baseRefName": "main", "reviews": []}))
 elif args[:3] == ["pr", "diff", "7"]:
     print("diff --git a/x b/x\n+new line")
+elif args[:3] == ["pr", "view", "8"]:
+    print(json.dumps({**record, "number": 8, "url": "https://github.test/owner/repo/pull/8",
+        "headRefName": "large", "baseRefName": "main", "reviews": []}))
+elif args[:3] == ["pr", "diff", "8"]:
+    sys.stderr.write("could not find pull request diff: HTTP 406: Sorry, the diff exceeded the maximum number of lines (20000)\n")
+    sys.exit(1)
 elif args[:3] == ["issue", "view", "9"]:
     print(json.dumps({**record, "number": 9, "title": "Strict mode fails", "url": "https://github.test/owner/repo/issues/9"}))
 else:
@@ -108,6 +114,20 @@ class DelegationContextTest(DelegationCase):
             self.assertNotEqual(failed.returncode, 0)
             self.assertIn(message, failed.stderr)
         self.assertEqual(len(self.call("list", "--all")["sessions"]), 1)
+
+    def test_a_pull_request_whose_diff_github_refuses_is_attached_without_it(self):
+        import sys
+        gh = self.bin / "gh"
+        gh.write_text(f"#!{sys.executable}\n" + GH)
+        gh.chmod(0o755)
+        self.env["CJ_FAKE_GH_LOG"] = str(self.root / "gh.log")
+        created = self.invoke("create", "claude", "--prompt", "Review", "--context-github", "owner/repo#8")
+        self.assertIn("GitHub refused the diff of owner/repo#8", created.stderr)
+        ident = json.loads(created.stdout)["id"]
+        pull = self.call("context", ident, "--name", "github-1", "--limit", "12000")["attachment"]["body"]
+        for expected in ["# Pull request #8: Fix lowering", "Please test", "## Diff", "GitHub refused this diff",
+                         "exceeded the maximum number of lines", "git diff origin/main...origin/large"]:
+            self.assertIn(expected, pull)
 
     def test_large_unicode_task_is_loaded_from_canonical_state(self):
         prompt = self.root / "task.txt"

@@ -26,6 +26,17 @@ pub fn inspect(config: Option<&Config>, server: Option<&str>) -> Result<Value> {
             result["blocked_request"] = json!({"request_id": request.id, "method": request.method,
                 "path": request.path, "repair": super::blockage::repair(&request)});
         }
+        let aside = super::blockage::set_aside(&scope)
+            .into_iter()
+            .map(|(request, waiting)| {
+                let mut value = super::blockage::describe(&request);
+                value["waiting"] = json!(waiting);
+                value
+            })
+            .collect::<Vec<_>>();
+        if !aside.is_empty() {
+            result["set_aside"] = json!(aside);
+        }
         let writes = scope.pending_writes()?;
         result["pending_current_scope"] = json!(writes);
         result["pending_other_scopes"] = json!(requests.len().saturating_sub(writes));
@@ -67,7 +78,7 @@ pub fn describe(value: &Value) -> String {
             "disabled"
         } else if value["running"] == true {
             "running"
-        } else if value["blocked"] == true {
+        } else if value["blocked"] == true || value["set_aside"].is_array() {
             "needs attention (cj outbox list; cj sync)"
         } else {
             "idle"
@@ -92,6 +103,17 @@ pub fn describe(value: &Value) -> String {
             blocked["method"].as_str().unwrap_or(""),
             blocked["path"].as_str().unwrap_or(""),
             blocked["repair"].as_str().unwrap_or("")
+        ));
+    }
+    for aside in value["set_aside"].as_array().into_iter().flatten() {
+        lines.push(format!(
+            "set aside:   {} {} {}, {} later write(s) waiting: {}. {}",
+            aside["request_id"].as_str().unwrap_or(""),
+            aside["method"].as_str().unwrap_or(""),
+            aside["path"].as_str().unwrap_or(""),
+            aside["waiting"],
+            aside["error"].as_str().unwrap_or(""),
+            aside["repair"].as_str().unwrap_or("")
         ));
     }
     if let Some(count) = value["pending_other_scopes"]

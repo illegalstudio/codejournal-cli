@@ -23,10 +23,6 @@ impl Scope {
         }
     }
 
-    pub fn pending(&self) -> Result<usize> {
-        Ok(self.pending_writes()? + self.pending_hooks()?)
-    }
-
     /// The queued writes of this scope, oldest first.
     pub fn writes(&self) -> Result<Vec<request_outbox::PendingRequest>> {
         Ok(request_outbox::entries()?
@@ -36,6 +32,21 @@ impl Scope {
                 request_outbox::delivery::matches(request, &self.server, &self.tenant, &self.origin)
             })
             .collect())
+    }
+
+    /// The writes delivery would try now, oldest first: those not set aside after a rejection
+    /// and not waiting behind such a write.
+    pub fn deliverable_writes(&self) -> Result<Vec<request_outbox::PendingRequest>> {
+        let writes = self.writes()?;
+        Ok(request_outbox::hold::deliverable(&writes)
+            .into_iter()
+            .cloned()
+            .collect())
+    }
+
+    /// What a worker could still deliver: writes in the normal queue and hook events.
+    pub fn deliverable(&self) -> Result<usize> {
+        Ok(self.deliverable_writes()?.len() + self.pending_hooks()?)
     }
 
     pub fn pending_writes(&self) -> Result<usize> {
@@ -62,7 +73,7 @@ pub fn wake(api: &Api, tenant: &str) -> Result<()> {
         return Ok(());
     }
     let scope = Scope::new(api, tenant);
-    if scope.pending()? == 0 {
+    if scope.deliverable()? == 0 {
         return Ok(());
     }
     let saved = state::load(&scope)?;

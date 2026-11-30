@@ -38,7 +38,18 @@ pub fn fallback(api: &Api, path: &str, cause: &str) -> Result<Value> {
     }
 }
 
+/// What a read shows when the server cannot answer: the account's queued edits applied to the
+/// cached plan or doc, as in offline mode, or else the cached response itself.
+fn unanswered(api: &Api, original: &str, path: &str, cause: &str) -> Result<Value> {
+    if let Ok(Some(value)) = crate::plan_write::pending::read(api, original) {
+        eprintln!("{cause}");
+        return Ok(value);
+    }
+    fallback(api, path, cause)
+}
+
 pub fn get(api: &Api, path: &str) -> Result<Value> {
+    let original = path;
     crate::request_ids::reject_pending(api, path, None)?;
     if api.offline()
         && let Some(value) = crate::plan_write::pending::read(api, path)?
@@ -61,8 +72,9 @@ pub fn get(api: &Api, path: &str) -> Result<Value> {
     {
         Ok(response) => response,
         Err(error) => {
-            return fallback(
+            return unanswered(
                 api,
+                original,
                 &path,
                 &format!(
                     "The Code Journal server could not be reached (GET {}{}){}",
@@ -81,7 +93,8 @@ pub fn get(api: &Api, path: &str) -> Result<Value> {
     let value = match crate::api::response::at(response, &format!("GET {}{path}", api.server())) {
         Ok(value) => value,
         Err(error)
-            if status.is_server_error()
+            if crate::api::response_error::ResponseError::answer(&error).is_none()
+                || status.is_server_error()
                 || status.is_success()
                 || api_status::deferred(status)
                 || status == reqwest::StatusCode::REQUEST_TIMEOUT =>
@@ -89,7 +102,7 @@ pub fn get(api: &Api, path: &str) -> Result<Value> {
             if api_status::deferred(status) {
                 eprintln!("warning: {error}");
             }
-            return fallback(api, &path, &error.to_string());
+            return unanswered(api, original, &path, &error.to_string());
         }
         Err(error) => return Err(error),
     };

@@ -9,6 +9,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 pub(crate) mod delivery;
+pub(crate) mod hold;
+pub(crate) mod pass;
 pub(crate) mod rebase;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -24,6 +26,9 @@ pub struct PendingRequest {
     pub origin: Option<String>,
     #[serde(default)]
     pub retry_at: Option<u64>,
+    /// Set when the server rejected this write for good; later independent writes still go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_aside: Option<hold::SetAside>,
 }
 
 pub(crate) fn directory() -> Result<PathBuf> {
@@ -120,8 +125,8 @@ pub fn has_project_init(server: &str, path: &str, slug: &str) -> Result<bool> {
     }))
 }
 
-pub fn flush(api: &Api) -> Result<usize> {
-    delivery::flush(api, None, usize::MAX)
+pub fn flush(api: &Api) -> Result<pass::Flushed> {
+    pass::flush(api, None, usize::MAX)
 }
 
 pub fn new(server: &str, method: &str, path: &str, body: Option<Value>) -> PendingRequest {
@@ -134,6 +139,7 @@ pub fn new(server: &str, method: &str, path: &str, body: Option<Value>) -> Pendi
         created_at: Some(crate::request_age::now()),
         origin: None,
         retry_at: None,
+        set_aside: None,
     }
 }
 
