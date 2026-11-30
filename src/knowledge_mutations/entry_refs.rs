@@ -12,7 +12,7 @@ pub fn run(
 ) -> Result<()> {
     ensure!(
         base.len() == 64 && base.bytes().all(|byte| byte.is_ascii_hexdigit()),
-        "--base must be the refs_version from cj entry show ID --json"
+        "--base must be the refs base that cj show ID prints (refs_version in JSON)"
     );
     let result = api.patch(
         &format!("/api/v1/tenants/{tenant}/entries/{id}/refs"),

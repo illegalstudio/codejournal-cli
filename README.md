@@ -47,7 +47,7 @@ cj --version
 Install the published binary with mise:
 
 ```bash
-mise use -g github:illegalstudio/codejournal-cli@0.1.2
+mise use -g github:illegalstudio/codejournal-cli@0.1.3
 cj --version
 ```
 
@@ -63,7 +63,7 @@ For a user-local installation on macOS or Linux:
 curl -fsSL https://raw.githubusercontent.com/illegalstudio/codejournal-cli/main/install.sh | sh
 ```
 
-The installer verifies the published checksum before installing into `~/.local/bin`. Add that directory to your `PATH`. Set `CJ_VERSION=0.1.2` to choose a release or `CJ_INSTALL_DIR` to choose the installation directory.
+The installer verifies the published checksum before installing into `~/.local/bin`. Add that directory to your `PATH`. Set `CJ_VERSION=0.1.3` to choose a release or `CJ_INSTALL_DIR` to choose the installation directory.
 
 On Windows, download the ZIP archive or use Scoop:
 
@@ -262,7 +262,7 @@ The brief and session hooks keep complete project rules, active coordination and
 
 `cj feedback show ID` reads one complete report, including its resolution and attribution, without fetching the feedback list. Use a full ID or a unique prefix of at least eight hexadecimal characters. Closed or dismissed reports and reports from archived projects remain readable by ID; no repository checkout is required.
 
-Search results include a short matching excerpt. Use `cj search "liveness" --literal` when you need a case-insensitive phrase without stemming, including identifiers such as `worker::probe` or paths. `%` and `_` remain literal. This mode requires a query and cannot combine with `--any` or `--prefix`.
+Search results include a short matching excerpt. A query that names a topic, such as `cj search security`, also returns the entries tagged with it. Use `cj search "liveness" --literal` when you need a case-insensitive phrase without stemming, including identifiers such as `worker::probe` or paths. `%` and `_` remain literal. This mode requires a query and cannot combine with `--any` or `--prefix`.
 
 Default search keeps dotted identifiers such as `2.28.239.156`, `v1.63.0` or `config.php` whole, matching them as one word or as their separate words, so an IPv4 address finds the entry that cites it without `--literal`.
 
@@ -286,7 +286,7 @@ From a project that depends on an existing upstream task, use `cj task follow ID
 
 Task grep accepts `--whole-word` for short terms such as `INI`. Notifications accept `notifications list --grep TEXT`, filtering literal title/body text before the result limit. Session hooks never create notifications: end-of-turn, permission and question prompts belong in the agent's terminal and are recorded only as session activity. Use `cj notify --important --kind info|done|error` only for exceptional updates worth bringing to the user's attention. Watched commands publish their normal outcomes. Ask for decisions in the agent conversation.
 
-For reference-only fact corrections, read `entry.refs_version`, then use `cj entry refs ID --base HASH --ref path:correct/path`. This replaces the complete ref list while preserving fact identity and history. `--clear-refs` clears it. For corrected content, use `cj add --supersedes OLD_ID`: it records the new entry and marks the old one as superseded in one request, and the title may stay the same.
+For reference-only fact corrections, read the `refs base:` line of `cj show ID` (`entry.refs_version` in JSON), then use `cj entry refs ID --base HASH --ref path:correct/path`. This replaces the complete ref list while preserving fact identity and history. `--clear-refs` clears it. For corrected content, use `cj add --supersedes OLD_ID`: it records the new entry and marks the old one as superseded in one request, and the title may stay the same.
 
 ### Amend a work log
 

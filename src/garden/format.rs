@@ -62,8 +62,11 @@ pub fn render(data: &Value) -> String {
             .into_iter()
             .flatten()
         {
+            let subject = commit["subject"]
+                .as_str()
+                .map_or_else(String::new, |subject| format!(" ({subject})"));
             lines.push(format!(
-                "    commit {}: {}",
+                "    commit {}{subject}: {}",
                 value(&commit["sha"]),
                 commit["paths"]
                     .as_array()

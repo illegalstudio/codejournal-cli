@@ -59,6 +59,10 @@ pub fn show(api: &Api, tenant: &str, id: &str, no_track: bool, json_mode: bool) 
             number(&entry["usage"]["wrong"])
         ),
     ];
+    if let Some(version) = entry["refs_version"].as_str() {
+        // Right below refs: the value `cj entry refs ID --base` expects.
+        lines.insert(7, format!("refs base: {version}"));
+    }
     if let Some(notes) = entry["wrong_notes"].as_array() {
         lines.extend(
             notes

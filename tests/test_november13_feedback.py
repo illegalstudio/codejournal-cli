@@ -16,6 +16,7 @@ TASK = {"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "project_slug": "p", "stat
 ENTRY = {"id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "project_slug": "p", "kind": "gotcha",
          "status": "active", "created_at": "2026-09-30 08:00:00+00", "title": "Old runbook",
          "body": "Reach the host through the jump box", "scope": "project", "topics": [], "refs": [],
+         "refs_version": "d" * 64,
          "usage": {}, "newer_environment": [{"id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
                                              "created_at": "2026-10-26 14:31:15+00",
                                              "title": "The host is reachable directly"}]}
@@ -109,6 +110,7 @@ class November13FeedbackTest(unittest.TestCase):
         text = self.cli("show", "bbbbbbbb", "--no-track")
         self.assertIn("Newer environment facts sharing rare terms", text)
         self.assertIn("  cccccccc  2026-10-26  The host is reachable directly", text)
+        self.assertIn("refs:      (none)\nrefs base: " + "d" * 64 + "\nscope:     project", text)
 
     def test_brief_warns_about_a_second_journal_for_the_same_checkout(self):
         text = self.cli("brief")
