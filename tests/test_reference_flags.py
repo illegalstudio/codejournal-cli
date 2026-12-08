@@ -77,7 +77,7 @@ class ReferenceFlagsTest(AuditCase):
             done = self.cli('add', '--kind', 'gotcha', '--title', 'Fact', '--body', 'New', '--supersedes', 'bbbbbbbb')
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.body()['supersedes'], 'bbbbbbbb')
-        self.assertIn('Superseded bbbbbbbb.', done.stdout)
+        self.assertEqual(done.stdout.strip().splitlines()[-1], 'Superseded bbbbbbbb by aaaaaaaa.')
         with patch.object(Handler, 'do_POST', created({})):
             ignored = self.cli('add', '--kind', 'gotcha', '--title', 'Fact', '--body', 'New', '--supersedes', 'bbbbbbbb')
         self.assertIn('cj supersede bbbbbbbb --by aaaaaaaa', ignored.stdout)
@@ -89,7 +89,7 @@ class ReferenceFlagsTest(AuditCase):
         for command in (['log', 'add', '--title', 'Done', 'What changed'], ['feedback', 'add', 'It failed']):
             positional = self.cli(*command)
             self.assertEqual(positional.returncode, 2)
-            self.assertIn('hint: this command takes no positional text; pass it with --body', positional.stderr)
+            self.assertIn('takes no positional text and recorded nothing; pass the text with --body', positional.stderr)
         self.assertEqual([call for call in Handler.calls if call[0] != 'GET'], [])
         for name in ('supersede', 'obsolete'):
             line = next(row for row in self.cli('--help').stdout.splitlines() if row.strip().startswith(name))

@@ -33,23 +33,30 @@ pub fn preflight(command: &mut Command) -> Result<()> {
             );
         }
     }
-    if let PlanAction::Create {
-        body,
-        body_file,
-        refs: raw,
-        ..
-    }
-    | PlanAction::Update {
-        body,
-        body_file,
-        refs: raw,
-        ..
-    } = action
-    {
+    let (body, body_file, lists) = match action {
+        PlanAction::Create {
+            body,
+            body_file,
+            refs: raw,
+            ..
+        } => (body, body_file, vec![&*raw]),
+        PlanAction::Update {
+            body,
+            body_file,
+            ref_edits,
+            ..
+        } => (
+            body,
+            body_file,
+            vec![&ref_edits.refs, &ref_edits.add_refs, &ref_edits.remove_refs],
+        ),
+        _ => return Ok(()),
+    };
+    for raw in lists {
         refs::parse_all(raw)?;
-        let markdown = input::optional_body(body.take(), body_file.take())?;
-        self::body(&markdown)?;
-        *body = Some(markdown);
     }
+    let markdown = input::optional_body(body.take(), body_file.take())?;
+    self::body(&markdown)?;
+    *body = Some(markdown);
     Ok(())
 }

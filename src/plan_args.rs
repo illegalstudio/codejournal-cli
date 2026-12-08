@@ -100,10 +100,8 @@ pub enum PlanAction {
         body: Option<String>,
         #[arg(long, help = body_help::FILE)]
         body_file: Option<String>,
-        #[arg(long = "ref", help = crate::refs::UPDATE_HELP)]
-        refs: Vec<String>,
-        #[arg(long = "add-ref", conflicts_with = "refs", help = crate::refs::ADD_HELP)]
-        add_refs: Vec<String>,
+        #[command(flatten)]
+        ref_edits: crate::refs::Edits,
         #[arg(long, value_delimiter = ',', conflicts_with = "clear_topics", help = crate::refs::TOPICS_HELP)]
         topics: Vec<String>,
         #[arg(long, help = "Docs only: remove every declared topic")]

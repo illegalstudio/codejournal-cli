@@ -11,18 +11,17 @@ fn root(tenant: &str) -> String {
 
 pub fn show(api: &Api, tenant: &str, id: &str, no_track: bool, json_mode: bool) -> Result<()> {
     let query = if no_track { "?track=0" } else { "" };
-    let response = api
-        .get(&format!("{}/{}{}", root(tenant), id, query))
-        .map_err(|error| {
+    let response = match api.get(&format!("{}/{}{}", root(tenant), id, query)) {
+        Ok(response) => response,
+        Err(error)
             if error
                 .to_string()
-                .contains("Entry ID is missing or ambiguous")
-            {
-                hint::missing(api, tenant, id, error)
-            } else {
-                error
-            }
-        })?;
+                .contains("Entry ID is missing or ambiguous") =>
+        {
+            return hint::other_record(api, tenant, id, json_mode, error);
+        }
+        Err(error) => return Err(error),
+    };
     let entry = &response["entry"];
     if response["cached"] != true {
         crate::entry_search::remember(api, tenant, entry);
@@ -40,6 +39,7 @@ pub fn show(api: &Api, tenant: &str, id: &str, no_track: bool, json_mode: bool) 
         .unwrap_or_default();
     let mut lines = vec![
         format!("id:        {}", string(&entry["id"]).replace('-', "")),
+        format!("title:     {}", string(&entry["title"])),
         format!("project:   {}", string(&entry["project_slug"])),
         format!("kind:      {}", string(&entry["kind"])),
         format!("status:    {}", string(&entry["status"])),
@@ -61,7 +61,7 @@ pub fn show(api: &Api, tenant: &str, id: &str, no_track: bool, json_mode: bool) 
     ];
     if let Some(version) = entry["refs_version"].as_str() {
         // Right below refs: the value `cj entry refs ID --base` expects.
-        lines.insert(7, format!("refs base: {version}"));
+        lines.insert(8, format!("refs base: {version}"));
     }
     if let Some(notes) = entry["wrong_notes"].as_array() {
         lines.extend(
@@ -73,12 +73,7 @@ pub fn show(api: &Api, tenant: &str, id: &str, no_track: bool, json_mode: bool) 
     if let Some(evidence) = entry["use_evidence"].as_array() {
         lines.extend(evidence.iter().filter_map(Value::as_str).map(str::to_owned));
     }
-    lines.extend([
-        "".to_owned(),
-        string(&entry["title"]).to_owned(),
-        "".to_owned(),
-        string(&entry["body"]).to_owned(),
-    ]);
+    lines.extend(["".to_owned(), string(&entry["body"]).to_owned()]);
     lines.extend(newer::lines(entry));
     output::emit(&response, &lines.join("\n"), json_mode)
 }

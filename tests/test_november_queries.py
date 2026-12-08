@@ -73,7 +73,8 @@ class NovemberQueriesTest(AuditCase):
         self.assertTrue(payload["body_omitted"])
         self.assertEqual(payload["readback_command"],f"cj log show {RESOURCE} --json")
 
-    def test_bare_id_errors_name_the_matching_record_type(self):
+    def test_show_with_the_id_of_another_record_type_shows_it_and_names_its_reader(self):
         result = self.cli("show",RESOURCE)
-        self.assertNotEqual(result.returncode,0)
+        self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn(f"cj task show {RESOURCE}",result.stderr)
+        self.assertTrue(any(call[1].endswith(f"/tasks/{RESOURCE}") for call in Handler.calls))

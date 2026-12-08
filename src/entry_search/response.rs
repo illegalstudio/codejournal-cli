@@ -10,14 +10,14 @@ pub fn emit(
     json_mode: bool,
 ) -> Result<()> {
     let entries = response["entries"].as_array().cloned().unwrap_or_default();
+    let verbose = params
+        .iter()
+        .any(|(key, value)| *key == "summary" && value == "0");
     let mut lines: Vec<_> = entries
         .iter()
         .map(|entry| {
             let mut line = format::line(entry, all_projects);
-            if params
-                .iter()
-                .any(|(key, value)| *key == "summary" && value == "0")
-            {
+            if verbose {
                 for detail in entry["body"].as_str().unwrap_or("").lines() {
                     line.push_str(&format!("\n      {detail}"));
                 }
@@ -49,32 +49,44 @@ pub fn emit(
         .as_array()
         .filter(|items| !items.is_empty())
     {
+        let exact = response["reference_filter"].is_object()
+            || params
+                .iter()
+                .any(|(key, value)| matches!(*key, "literal" | "whole_word") && value == "1");
         lines.push(
             if response["reference_filter"].is_object() {
                 "Documents with this exact reference:"
-            } else if params
-                .iter()
-                .any(|(key, value)| matches!(*key, "literal" | "whole_word") && value == "1")
-            {
+            } else if exact {
                 "Current documents matching this phrase:"
             } else {
-                "Related current documents (partial term matches):"
+                "Related current documents (each holds some of your terms, possibly far apart):"
             }
             .to_owned(),
         );
+        // A long document holds common words by chance: list titles, and excerpts on request.
+        let excerpts = exact || verbose;
         for doc in documents {
-            lines.push(format!(
-                "  {}  {}\n      match: {}",
-                doc["id"]
-                    .as_str()
-                    .unwrap_or("")
-                    .replace('-', "")
-                    .chars()
-                    .take(8)
-                    .collect::<String>(),
-                doc["title"].as_str().unwrap_or(""),
-                doc["match_excerpt"].as_str().unwrap_or("")
-            ));
+            let id: String = doc["id"]
+                .as_str()
+                .unwrap_or("")
+                .replace('-', "")
+                .chars()
+                .take(8)
+                .collect();
+            let mut line = format!("  {id}  {}", doc["title"].as_str().unwrap_or(""));
+            if excerpts {
+                line.push_str(&format!(
+                    "\n      match: {}",
+                    doc["match_excerpt"].as_str().unwrap_or("")
+                ));
+            }
+            lines.push(line);
+        }
+        if !excerpts {
+            lines.push(
+                "  Read one with cj doc show ID, or add --verbose for matching excerpts."
+                    .to_owned(),
+            );
         }
     }
     let stems = entries

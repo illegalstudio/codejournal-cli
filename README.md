@@ -47,7 +47,7 @@ cj --version
 Install the published binary with mise:
 
 ```bash
-mise use -g github:illegalstudio/codejournal-cli@0.1.3
+mise use -g github:illegalstudio/codejournal-cli@0.1.4
 cj --version
 ```
 
@@ -63,7 +63,7 @@ For a user-local installation on macOS or Linux:
 curl -fsSL https://raw.githubusercontent.com/illegalstudio/codejournal-cli/main/install.sh | sh
 ```
 
-The installer verifies the published checksum before installing into `~/.local/bin`. Add that directory to your `PATH`. Set `CJ_VERSION=0.1.3` to choose a release or `CJ_INSTALL_DIR` to choose the installation directory.
+The installer verifies the published checksum before installing into `~/.local/bin`. Add that directory to your `PATH`. Set `CJ_VERSION=0.1.4` to choose a release or `CJ_INSTALL_DIR` to choose the installation directory.
 
 On Windows, download the ZIP archive or use Scoop:
 
@@ -266,7 +266,7 @@ Search results include a short matching excerpt. A query that names a topic, suc
 
 Default search keeps dotted identifiers such as `2.28.239.156`, `v1.63.0` or `config.php` whole, matching them as one word or as their separate words, so an IPv4 address finds the entry that cites it without `--literal`.
 
-Underscored code names such as `array_all` match as a single identifier. Use `--prefix` to also find names beginning with it. For multi-term queries, related document suggestions require at least two distinct matching terms.
+Underscored code names such as `array_all` match as a single identifier. Use `--prefix` to also find names beginning with it. For multi-term queries, related document suggestions require at least two distinct matching terms. They list document titles only, since a long document can hold common words far apart; add `--verbose` for their matching excerpts.
 
 When no entries match, related document suggestions retain the same literal or whole-word phrase. A package query such as `tor-browser-bin --literal` does not suggest documents that only mention `browser` or `bin`. In default mode the suggestions keep dotted and hyphenated identifiers whole and ignore bare one- or two-digit numbers when a more specific word exists, so `2.28.239.156` does not suggest documents that only mention `2`.
 
@@ -295,7 +295,7 @@ cj log show LOG_ID
 cj log update LOG_ID --base 1 --body-file revised-log.md --status done
 ```
 
-Use the current `revision` reported by `log show` for `--base`. Body and status edits require it; a stale base fails and preserves the existing record. Status accepts `done`, `in_progress` or `blocked`. An explicit empty body clears it. ID, creation time, title, attribution and plan link are retained; omitted fields, including refs, are retained. `--add-ref` extends the stored refs, `--ref` replaces them and `--clear-refs` clears them; the confirmation states how many refs there were before and after. `cj doc update` and `cj plan update` accept `--add-ref` too, and `cj doc update ID --topics NAME` declares the topics an existing doc covers so the brief stops proposing a new doc for them. Existing refs-only commands still work without `--base`; supplying it also protects ref changes.
+Use the current `revision` reported by `log show` for `--base`. Body and status edits require it; a stale base fails and preserves the existing record. Status accepts `done`, `in_progress` or `blocked`. An explicit empty body clears it. ID, creation time, title, attribution and plan link are retained; omitted fields, including refs, are retained. `--add-ref` extends the stored refs, `--remove-ref` drops stored ones (combine the two to make room in a full list of 30), `--ref` replaces them and `--clear-refs` clears them; the confirmation states how many refs there were before and after. `cj doc update` and `cj plan update` accept `--add-ref` and `--remove-ref` too, and `cj doc update ID --topics NAME` declares the topics an existing doc covers so the brief stops proposing a new doc for them. Existing refs-only commands still work without `--base`; supplying it also protects ref changes.
 
 Amendments require the updated server. Offline amendments queue their original base and content; a conflict remains pending for you to review and is never rebased automatically. Logs belonging to archived projects remain read-only.
 

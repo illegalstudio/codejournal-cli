@@ -85,18 +85,19 @@ pub fn add(
         .replace('-', "");
     let short_id = &id[..id.len().min(8)];
     let mut text = format!("Recorded {short_id} ({kind}): {title}");
-    if let Some(old) = &supersedes {
+    // Last, so output cut to its final line still names the new entry.
+    let replaced = supersedes.as_ref().map(|old| {
         // An older server ignores the field and leaves the old entry active.
         match response["superseded"].as_str() {
-            Some(done) => text.push_str(&format!(
-                "\nSuperseded {}.",
+            Some(done) => format!(
+                "\nSuperseded {} by {short_id}.",
                 &done.replace('-', "")[..8.min(done.len())]
-            )),
-            None => text.push_str(&format!(
+            ),
+            None => format!(
                 "\nwarning: this server did not supersede {old}; run `cj supersede {old} --by {short_id}`"
-            )),
+            ),
         }
-    }
+    });
     if let Some(expiry) = response["entry"]["expires_at"].as_str() {
         text.push_str(&format!(
             "\nExpires {expiry}. Promote with `cj entry promote {short_id}`."
@@ -118,5 +119,6 @@ pub fn add(
             ));
         }
     }
+    text.extend(replaced);
     output::emit(&response, &text, json_mode)
 }

@@ -9,10 +9,8 @@ pub struct Content {
     pub title: Option<String>,
     pub body: Option<String>,
     pub body_file: Option<String>,
-    /// Replaces the whole reference list.
-    pub refs: Vec<String>,
-    /// Extends the reference list.
-    pub add_refs: Vec<String>,
+    /// Replaces the whole reference list, or adds to and removes from it.
+    pub refs: refs::Edits,
     /// Replaces the topics a doc is declared to cover; an empty list clears them.
     pub topics: Option<Vec<String>>,
     pub note: Option<String>,
@@ -38,11 +36,12 @@ pub fn run(
     if content.title.is_none()
         && markdown.is_empty()
         && content.refs.is_empty()
-        && content.add_refs.is_empty()
         && content.topics.is_none()
         && content.note.as_deref().is_none_or(str::is_empty)
     {
-        bail!("nothing to update; pass Markdown, --title, --ref, --add-ref, --topics, or --note");
+        bail!(
+            "nothing to update; pass Markdown, --title, --ref, --add-ref, --remove-ref, --topics, or --note"
+        );
     }
     if let Some(base) = based_on.filter(|_| !markdown.is_empty()) {
         super::shown::check(api, tenant, noun(kind), id, base)?;
@@ -55,12 +54,7 @@ pub fn run(
     if !markdown.is_empty() {
         payload["body"] = Value::String(markdown);
     }
-    if !content.refs.is_empty() {
-        payload["refs"] = json!(refs::parse_all(&content.refs)?);
-    }
-    if !content.add_refs.is_empty() {
-        payload["add_refs"] = json!(refs::parse_all(&content.add_refs)?);
-    }
+    content.refs.apply(&mut payload)?;
     if let Some(topics) = &content.topics {
         payload["topics"] = json!(topics);
     }
@@ -72,18 +66,14 @@ pub fn run(
         short(item["id"].as_str().unwrap_or(id)),
         item["revision"]
     );
-    let changes_refs = !content.refs.is_empty() || !content.add_refs.is_empty();
+    let replaces = !content.refs.refs.is_empty();
     match (
         result["refs_before"].as_u64(),
         result["refs_after"].as_u64(),
     ) {
-        (Some(before), Some(after)) => {
-            text.push_str(&refs_report(before, after, !content.refs.is_empty()))
-        }
-        _ if !content.add_refs.is_empty() => bail!(
-            "this server does not support --add-ref and left the references unchanged; update the server, or resend the complete list with --ref"
-        ),
-        _ if changes_refs => text.push_str(" The reference list was replaced."),
+        (Some(before), Some(after)) => text.push_str(&refs_report(before, after, replaces)),
+        _ if content.refs.in_place() => return Err(refs::unsupported_edit()),
+        _ if replaces => text.push_str(" The reference list was replaced."),
         _ => {}
     }
     if result["conflict"].as_bool().unwrap_or(false) {

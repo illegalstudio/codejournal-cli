@@ -10,9 +10,15 @@ pub fn run(api: &Api, tenant: &str, args: LogUpdateArgs, json_mode: bool) -> Res
     if args.clear_refs || !args.refs.is_empty() {
         payload["refs"] = json!(references);
     }
-    if !args.add_refs.is_empty() {
-        payload["add_refs"] = json!(refs::parse_all(&args.add_refs)?);
+    for (key, values) in [
+        ("add_refs", &args.add_refs),
+        ("remove_refs", &args.remove_refs),
+    ] {
+        if !values.is_empty() {
+            payload[key] = json!(refs::parse_all(values)?);
+        }
     }
+    let in_place = !args.add_refs.is_empty() || !args.remove_refs.is_empty();
     if has_body {
         let body = input::optional_body(args.body, args.body_file)?;
         anyhow::ensure!(
@@ -54,16 +60,14 @@ pub fn run(api: &Api, tenant: &str, args: LogUpdateArgs, json_mode: bool) -> Res
         result["log"]["refs_before"].as_u64(),
         result["log"]["refs_after"].as_u64(),
     ) {
-        (Some(before), Some(after)) if args.add_refs.is_empty() => {
+        (Some(before), Some(after)) if !in_place => {
             text.push_str(&format!(" Refs: replaced {before} with {after}."));
         }
         (Some(before), Some(after)) => {
             text.push_str(&format!(" Refs: {before} before, {after} now."));
         }
-        _ => anyhow::ensure!(
-            args.add_refs.is_empty(),
-            "this server does not support --add-ref and left the references unchanged; update the server, or resend the complete list with --ref"
-        ),
+        _ if in_place => return Err(refs::unsupported_edit()),
+        _ => {}
     }
     result["body_omitted"] = json!(result["log"].get("body").is_none());
     if result["body_omitted"] == true {
