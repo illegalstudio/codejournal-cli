@@ -3,10 +3,9 @@ use crate::{attribution, checkout_identity, output};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn git_at(path: &Path, args: &[&str]) -> Option<String> {
-    let result = Command::new("git")
+    let result = crate::git::read_command()
         .arg("-C")
         .arg(path)
         .args(args)

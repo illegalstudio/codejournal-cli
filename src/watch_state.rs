@@ -1,23 +1,10 @@
 use anyhow::{Context, Result};
-use directories::ProjectDirs;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 
 pub fn directory() -> Result<PathBuf> {
-    let base = ProjectDirs::from("com", "illegalstudio", "codejournal")
-        .context("cannot find state directory")?;
-    let path = base
-        .state_dir()
-        .unwrap_or_else(|| base.data_local_dir())
-        .join("watches");
-    fs::create_dir_all(&path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(path)
+    crate::state_dirs::directory("watches")
 }
 
 pub fn pid_path(id: &str) -> Result<PathBuf> {

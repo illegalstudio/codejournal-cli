@@ -68,7 +68,7 @@ pub fn build(api: &Api, tenant: &str) -> Result<Value> {
                         paths.iter().find(|item| {
                             item["host"] == host
                                 && item["kind"] == "main"
-                                && item["path"] == info.anchor.display().to_string()
+                                && same_place(&item["path"], &info.anchor.display().to_string())
                         })
                     })
                     .flatten()
@@ -95,7 +95,7 @@ pub fn build(api: &Api, tenant: &str) -> Result<Value> {
         if let Some(main) = main_path {
             if !paths
                 .iter()
-                .any(|item| item["host"] == host && item["path"] == main)
+                .any(|item| item["host"] == host && same_place(&item["path"], &main))
                 && !mains.iter().any(|item: &Value| item["path"] == main)
             {
                 mains.push(json!({"slug": target_slug, "path": main}));
@@ -107,6 +107,16 @@ pub fn build(api: &Api, tenant: &str) -> Result<Value> {
     Ok(json!({"host": host, "changes": changes, "merges": merges,
         "removals": removals, "updates": updates, "add_main": mains,
         "kept": kept, "other_hosts": other_hosts}))
+}
+
+/// Whether a stored checkout path names the local resolved path, also when it was recorded
+/// through a symbolic link such as macOS `/var` for `/private/var`.
+fn same_place(stored: &Value, resolved: &str) -> bool {
+    let stored = value(stored);
+    stored == resolved
+        || Path::new(stored)
+            .canonicalize()
+            .is_ok_and(|path| path == Path::new(resolved))
 }
 
 fn value(value: &Value) -> &str {

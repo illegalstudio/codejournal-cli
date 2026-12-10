@@ -9,8 +9,14 @@ pub fn send(title: &str, message: &str, urgency: &str) -> Result<(), String> {
                 .replace('"', "\\\"")
                 .replace('\n', "\\n")
         };
+        // Notification Center has no urgency levels; a sound marks critical notices instead.
+        let sound = if urgency == "critical" {
+            " sound name \"default\""
+        } else {
+            ""
+        };
         let script = format!(
-            "display notification \"{}\" with title \"{}\"",
+            "display notification \"{}\" with title \"{}\"{sound}",
             quote(message),
             quote(title)
         );

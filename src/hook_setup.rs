@@ -20,7 +20,7 @@ pub fn run(action: &HooksAction, json_mode: bool) -> Result<()> {
     } else {
         vec![agent]
     };
-    let binary = std::env::current_exe()?.canonicalize()?;
+    let binary = crate::distribution::stable_path::hook_binary()?;
     let mut results = Vec::new();
     for target_agent in agents {
         if target_agent == "opencode" {

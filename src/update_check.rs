@@ -16,10 +16,7 @@ struct State {
 }
 
 fn path() -> Result<PathBuf> {
-    Ok(crate::outbox::directory()?
-        .parent()
-        .context("cannot find state directory")?
-        .join("update-check.json"))
+    Ok(crate::state_dirs::root()?.join("update-check.json"))
 }
 
 fn load() -> State {

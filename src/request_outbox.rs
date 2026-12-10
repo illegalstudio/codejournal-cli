@@ -1,4 +1,4 @@
-use crate::{api::Api, outbox};
+use crate::api::Api;
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -32,14 +32,7 @@ pub struct PendingRequest {
 }
 
 pub(crate) fn directory() -> Result<PathBuf> {
-    let root = outbox::directory()?.parent().unwrap().join("requests");
-    fs::create_dir_all(&root)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&root, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(root)
+    crate::state_dirs::directory("requests")
 }
 
 pub fn enqueue(request: &PendingRequest) -> Result<()> {

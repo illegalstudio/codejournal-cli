@@ -1,5 +1,4 @@
-use anyhow::{Context, Result};
-use directories::ProjectDirs;
+use anyhow::Result;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -17,19 +16,7 @@ mod mutation;
 pub(crate) mod origin;
 
 pub fn directory() -> Result<PathBuf> {
-    let root = ProjectDirs::from("com", "illegalstudio", "codejournal")
-        .context("cannot find state directory")?;
-    let directory = root
-        .state_dir()
-        .context("cannot find state directory")?
-        .join("outbox");
-    fs::create_dir_all(&directory)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(directory)
+    crate::state_dirs::directory("outbox")
 }
 
 pub fn enqueue(mut event: Value) -> Result<String> {

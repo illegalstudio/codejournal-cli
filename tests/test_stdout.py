@@ -2,6 +2,8 @@ import http.server
 import json
 import os
 import pathlib
+import resource
+import signal
 import subprocess
 import tempfile
 import threading
@@ -73,11 +75,15 @@ class StdoutTest(unittest.TestCase):
                     self.assertEqual(process.returncode, 0, error.decode())
                     self.assertEqual(error, b"")
 
-    @unittest.skipUnless(pathlib.Path("/dev/full").exists(), "Requires a failing output device")
     def test_other_stdout_errors_still_fail(self):
-        with open("/dev/full", "wb") as output:
+        # A zero file-size limit makes every stdout write fail with EFBIG on Linux and macOS alike.
+        def limit_file_size():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
+        with open(self.base / "limited-stdout", "wb") as output:
             result = subprocess.run(self.command("--json", "doc", "show", "aaaaaaaa"),
-                                    env=self.env, cwd=ROOT, stdout=output, stderr=subprocess.PIPE, timeout=20)
+                                    env=self.env, cwd=ROOT, stdout=output, stderr=subprocess.PIPE,
+                                    timeout=20, preexec_fn=limit_file_size)
         self.assertEqual(result.returncode, 1)
         self.assertIn(b"stdout", result.stderr)
         self.assertNotIn(b"panicked", result.stderr)

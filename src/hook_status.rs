@@ -17,7 +17,7 @@ pub fn collect(agent: &str, path: &Path, settings: &Value) -> Result<Value> {
         ("settings".to_owned(), json!(path)),
         (
             "script".to_owned(),
-            json!(std::env::current_exe()?.canonicalize()?),
+            json!(crate::distribution::stable_path::hook_binary()?),
         ),
         (
             "present".to_owned(),

@@ -1,5 +1,4 @@
-use anyhow::{Context, Result};
-use directories::ProjectDirs;
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -52,19 +51,7 @@ pub fn current_id() -> Option<String> {
 }
 
 fn directory() -> Result<PathBuf> {
-    let base = ProjectDirs::from("com", "illegalstudio", "codejournal")
-        .context("cannot find state directory")?;
-    let directory = base
-        .state_dir()
-        .unwrap_or_else(|| base.data_local_dir())
-        .join("sessions");
-    fs::create_dir_all(&directory)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(directory)
+    crate::state_dirs::directory("sessions")
 }
 
 fn path(session: &str) -> Result<PathBuf> {

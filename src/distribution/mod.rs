@@ -1,6 +1,7 @@
 mod archive;
 mod manager;
 mod releases;
+pub mod stable_path;
 mod version;
 
 use anyhow::{Context, Result, bail};

@@ -1,6 +1,5 @@
 use crate::request_age;
-use anyhow::{Context, Result};
-use directories::ProjectDirs;
+use anyhow::Result;
 use fs2::FileExt;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -24,18 +23,7 @@ impl DeliveryState {
             body["path"]
         ]);
         let key = format!("{:x}", Sha256::digest(identity.to_string().as_bytes()));
-        let project = ProjectDirs::from("com", "illegalstudio", "codejournal")
-            .context("cannot find activity state directory")?;
-        let directory = project
-            .state_dir()
-            .context("cannot find activity state directory")?
-            .join("activity-delivery");
-        fs::create_dir_all(&directory)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
-        }
+        let directory = crate::state_dirs::directory("activity-delivery")?;
         let path = directory.join(format!("{key}.json"));
         let lock = private_file().open(path.with_extension("lock"))?;
         lock.lock_exclusive()?;

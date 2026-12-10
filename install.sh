@@ -14,8 +14,9 @@ case "$(uname -m)" in
 esac
 version="${CJ_VERSION:-}"
 if [ -z "$version" ]; then
-  version="$(curl -fsSL --proto '=https' --tlsv1.2 "https://api.github.com/repos/$repo/releases/latest" |
-    sed -n 's/.*"tag_name": *"v\([0-9][0-9.]*\)".*/\1/p')"
+  # The web redirect names the latest tag without the rate-limited REST API.
+  version="$(curl -fsSL --proto '=https' --tlsv1.2 -o /dev/null -w '%{url_effective}' \
+    "https://github.com/$repo/releases/latest" | sed -n 's#.*/releases/tag/v\([0-9][0-9.]*\)$#\1#p')"
 fi
 printf '%s\n' "$version" | LC_ALL=C grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail 'Cannot determine a stable release version.'
 work="$(mktemp -d "${TMPDIR:-/tmp}/codejournal-install.XXXXXX")"

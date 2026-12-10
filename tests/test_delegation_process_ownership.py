@@ -2,11 +2,23 @@ from contextlib import closing
 import os
 import signal
 import sqlite3
-import sys
+import subprocess
 import time
 import unittest
 from pathlib import Path
 from delegation_support import DelegationCase
+
+
+def process_state(pid):
+    """The process state letter, or an empty string once the process is gone."""
+    stat = Path(f"/proc/{pid}/stat")
+    if stat.parent.exists():
+        try:
+            return stat.read_text().rsplit(")", 1)[1].split()[0]
+        except FileNotFoundError:
+            return ""
+    result = subprocess.run(["/bin/ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+    return result.stdout.strip()
 
 
 class DelegationProcessOwnershipTest(DelegationCase):
@@ -35,7 +47,7 @@ class DelegationProcessOwnershipTest(DelegationCase):
         self.assertEqual(recovered.returncode, 0, recovered.stderr)
         self.assertEqual(self.settled(session["id"])["session"]["status"], "completed")
 
-    @unittest.skipUnless(sys.platform == "linux", "checks native Linux process start identity")
+    @unittest.skipUnless(os.name == "posix", "checks native process start identity")
     def test_reused_supervisor_pid_cannot_hide_an_owned_orphan_from_cancel(self):
         delegation_id = self.start("sleep")
         self.wait_for(delegation_id, "ready")
@@ -44,12 +56,8 @@ class DelegationProcessOwnershipTest(DelegationCase):
         self.update(delegation_id, "supervisor_pid=?,supervisor_identity=?", (os.getpid(), "different-process-start"))
         self.call("cancel", delegation_id)
         deadline = time.monotonic()+3
-        guest = Path(f'/proc/{session["guest_pid"]}/stat')
         while time.monotonic() < deadline:
-            try:
-                if guest.read_text().rsplit(")", 1)[1].split()[0] in ("Z", "X"):
-                    break
-            except FileNotFoundError:
+            if process_state(session["guest_pid"])[:1] in ("", "Z", "X"):
                 break
             time.sleep(.04)
         else:

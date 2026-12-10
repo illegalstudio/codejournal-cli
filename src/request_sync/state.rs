@@ -24,17 +24,7 @@ pub struct State {
 }
 
 fn directory() -> Result<PathBuf> {
-    let directory = crate::outbox::directory()?
-        .parent()
-        .unwrap()
-        .join("request-sync");
-    fs::create_dir_all(&directory)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(directory)
+    crate::state_dirs::directory("request-sync")
 }
 
 pub fn try_lock(scope: &Scope) -> Result<Option<File>> {

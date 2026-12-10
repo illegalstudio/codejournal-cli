@@ -1,6 +1,5 @@
 use crate::git;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 pub fn common_dir(cwd: &Path) -> Option<String> {
     let raw = command(cwd, &["rev-parse", "--git-common-dir"])?;
@@ -97,7 +96,7 @@ pub fn resolve_commit(cwd: &Path, sha: &str) -> Option<String> {
 }
 
 pub(crate) fn command(cwd: &Path, args: &[&str]) -> Option<String> {
-    let result = Command::new("git")
+    let result = crate::git::read_command()
         .arg("-C")
         .arg(cwd)
         .args(args)

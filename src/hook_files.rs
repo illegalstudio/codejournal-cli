@@ -67,10 +67,31 @@ fn relative(path: &str, cwd: &Path, root: Option<&str>) -> String {
     } else {
         cwd.join(path)
     };
-    root.and_then(|root| absolute.strip_prefix(root).ok())
-        .unwrap_or(&absolute)
+    root.and_then(|root| inside(&absolute, Path::new(root)))
+        .unwrap_or(absolute)
         .to_string_lossy()
         .to_string()
+}
+
+/// The path below `root`, comparing resolved paths as well: Git reports the resolved checkout
+/// root, while agents may report a path through a symbolic link such as macOS `/var`.
+fn inside(path: &Path, root: &Path) -> Option<PathBuf> {
+    if let Ok(relative) = path.strip_prefix(root) {
+        return Some(relative.to_path_buf());
+    }
+    let root = root.canonicalize().ok()?;
+    resolved(path)?
+        .strip_prefix(root)
+        .ok()
+        .map(Path::to_path_buf)
+}
+
+/// The path with its nearest existing ancestor resolved, since a deleted file or a new folder
+/// cannot be resolved itself.
+fn resolved(path: &Path) -> Option<PathBuf> {
+    let existing = path.ancestors().find(|ancestor| ancestor.exists())?;
+    let rest = path.strip_prefix(existing).ok()?;
+    Some(existing.canonicalize().ok()?.join(rest))
 }
 
 pub fn conflicts(session: &str, root: &str, files: &[String]) -> Vec<String> {
@@ -103,4 +124,21 @@ pub fn conflicts(session: &str, root: &str, files: &[String]) -> Vec<String> {
         }
     }
     warnings
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_reached_through_a_symbolic_link_stay_relative_to_the_resolved_root() {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path().canonicalize().unwrap().join("repo");
+        std::fs::create_dir(&root).unwrap();
+        let link = temporary.path().join("link");
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        let root = root.to_string_lossy();
+        assert_eq!(relative("README.md", &link, Some(&root)), "README.md");
+        assert_eq!(relative("gone/new.rs", &link, Some(&root)), "gone/new.rs");
+    }
 }

@@ -25,10 +25,11 @@ class InstallerTests(unittest.TestCase):
                         CJ_INSTALL_DIR=str(self.output), TMPDIR=str(self.scratch), FIXTURE=str(self.directory))
         self.executable("uname", '#!/bin/sh\ncase "$1" in -s) echo Linux;; -m) echo x86_64;; esac\n')
         self.executable("curl", '''#!/bin/sh
-url= output=
+url= output= format=
 while [ "$#" -gt 0 ]; do
   case "$1" in
     -o) output="$2"; shift 2;;
+    -w) format="$2"; shift 2;;
     https:*) url="$1"; shift;;
     *) shift;;
   esac
@@ -36,7 +37,8 @@ done
 case "$url" in
   */codejournal-cli-v0.1.0-linux-x64.tar.gz) cp "$FIXTURE/archive.tar.gz" "$output";;
   */SHA256SUMS) cp "$FIXTURE/SHA256SUMS" "$output";;
-  */releases/latest) printf '{"tag_name":"v0.1.0"}\n';;
+  https://github.com/*/releases/latest) [ "$format" = '%{url_effective}' ] || exit 8
+    printf 'https://github.com/illegalstudio/codejournal-cli/releases/tag/v0.1.0';;
   *) exit 9;;
 esac
 ''')

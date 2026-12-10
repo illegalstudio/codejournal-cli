@@ -63,7 +63,7 @@ fn collect(action: &SetupAction) -> Result<serde_json::Value> {
     } else {
         vec![agent.as_str()]
     };
-    let binary = std::env::current_exe()?.canonicalize()?;
+    let binary = crate::distribution::stable_path::hook_binary()?;
     let mut results = Vec::new();
     for name in names {
         if agent == "all" && !paths::root(name)?.exists() {

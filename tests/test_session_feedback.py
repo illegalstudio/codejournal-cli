@@ -201,7 +201,7 @@ class SessionFeedbackTest(unittest.TestCase):
         delivered = next(item for path, body in Handler.calls
                          if path.endswith("/client-events") for item in body["events"]
                          if item["id"] == event["id"])
-        self.assertEqual((project["path"], project["kind"]), (str(self.repo), "main"))
+        self.assertEqual((project["path"], project["kind"]), (str(self.repo.resolve()), "main"))
         self.assertEqual(delivered["project"], "repo-2")
 
     def test_hook_outbox_is_bound_to_its_original_credentials_and_workspace(self):

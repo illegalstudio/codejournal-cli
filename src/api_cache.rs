@@ -1,4 +1,4 @@
-use crate::{outbox, secret_redaction};
+use crate::secret_redaction;
 use anyhow::Result;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -8,13 +8,7 @@ use std::path::PathBuf;
 use uuid::Uuid;
 
 fn path(server: &str, token: &str, endpoint: &str) -> Result<PathBuf> {
-    let root = outbox::directory()?.parent().unwrap().join("api-cache");
-    fs::create_dir_all(&root)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&root, fs::Permissions::from_mode(0o700))?;
-    }
+    let root = crate::state_dirs::directory("api-cache")?;
     let key = Sha256::digest(format!("{server}\0{token}\0{endpoint}").as_bytes());
     Ok(root.join(format!("{key:x}.json")))
 }

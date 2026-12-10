@@ -1,6 +1,5 @@
 use crate::project;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 pub struct Checkout {
     pub root: PathBuf,
@@ -92,7 +91,7 @@ fn local_remote(url: &str, base: &Path) -> Option<PathBuf> {
 }
 
 fn git(path: &Path, args: &[&str]) -> Option<String> {
-    let result = Command::new("git")
+    let result = crate::git::read_command()
         .arg("-C")
         .arg(path)
         .args(args)

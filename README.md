@@ -47,7 +47,7 @@ cj --version
 Install the published binary with mise:
 
 ```bash
-mise use -g github:illegalstudio/codejournal-cli@0.1.4
+mise use -g github:illegalstudio/codejournal-cli@0.1.5
 cj --version
 ```
 
@@ -63,7 +63,7 @@ For a user-local installation on macOS or Linux:
 curl -fsSL https://raw.githubusercontent.com/illegalstudio/codejournal-cli/main/install.sh | sh
 ```
 
-The installer verifies the published checksum before installing into `~/.local/bin`. Add that directory to your `PATH`. Set `CJ_VERSION=0.1.4` to choose a release or `CJ_INSTALL_DIR` to choose the installation directory.
+The installer verifies the published checksum before installing into `~/.local/bin`. Add that directory to your `PATH`. Set `CJ_VERSION=0.1.5` to choose a release or `CJ_INSTALL_DIR` to choose the installation directory.
 
 On Windows, download the ZIP archive or use Scoop:
 
@@ -83,6 +83,8 @@ cj setup agents
 ```
 
 Login opens browser approval for the device and saves the selected service and workspace. Tokens use the system keyring where available, with a user-only file fallback. `cj logout` revokes the device token.
+
+Configuration and local state live in the platform's folders: `~/.config/codejournal` and `~/.local/state/codejournal` on Linux, `~/Library/Application Support/com.illegalstudio.codejournal` on macOS. An absolute `XDG_CONFIG_HOME` or `XDG_STATE_HOME` moves them to its `codejournal` folder on every platform; on macOS an existing login in Application Support stays in use until that XDG folder holds a configuration.
 `cj login` connects to https://codejournal.online unless this machine has already saved another service. To use a different Code Journal service, pass its URL once with `cj --server URL login`; later commands reuse the saved service.
 
 Code Journal supports Codex, Claude Code, Cursor, Grok, Kimi Code, Pi, and [OpenCode](#opencode).

@@ -82,7 +82,8 @@ class UpdateCheckTest(unittest.TestCase):
     def wait_for_release(self):
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
-            if self.state.exists() and json.loads(self.state.read_text()).get("latest"):
+            saved = json.loads(self.state.read_text()) if self.state.exists() else {}
+            if saved.get("latest") == "9.9.9":
                 return
             time.sleep(0.05)
         self.fail("the background release check did not finish")
@@ -101,9 +102,6 @@ class UpdateCheckTest(unittest.TestCase):
         self.state.write_text(json.dumps(saved))
         self.assertIsNone(self.status())
         self.wait_for_release()
-        deadline = time.monotonic() + 10
-        while Handler.release_calls < 2 and time.monotonic() < deadline:
-            time.sleep(0.05)
         self.assertEqual(Handler.release_calls, 2)
 
     def test_development_builds_opt_outs_and_guests_never_ask(self):

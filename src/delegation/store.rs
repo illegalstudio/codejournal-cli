@@ -1,27 +1,14 @@
 use anyhow::{Context, Result, ensure};
-use directories::ProjectDirs;
 use rusqlite::{Connection, OptionalExtension, Row, params, types::ValueRef};
 use serde_json::{Value, json};
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
 mod connection;
 pub use connection::open;
 mod transactions;
 pub use transactions::{read, transaction};
 
 pub fn directory() -> Result<PathBuf> {
-    let dirs = ProjectDirs::from("com", "illegalstudio", "codejournal")
-        .context("cannot find Code Journal state directory")?;
-    let path = dirs
-        .state_dir()
-        .unwrap_or_else(|| dirs.data_local_dir())
-        .join("delegations");
-    fs::create_dir_all(&path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(path)
+    crate::state_dirs::directory("delegations")
 }
 
 pub fn row(row: &Row<'_>) -> rusqlite::Result<Value> {

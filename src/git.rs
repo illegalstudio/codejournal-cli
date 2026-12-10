@@ -17,8 +17,16 @@ impl CheckoutHead {
     }
 }
 
+/// A read-only Git command. `GIT_OPTIONAL_LOCKS=0` keeps reads such as `status` from refreshing
+/// the index under `index.lock`, which would make the agent's own concurrent `git commit` fail.
+pub fn read_command() -> Command {
+    let mut command = Command::new("git");
+    command.env("GIT_OPTIONAL_LOCKS", "0");
+    command
+}
+
 pub fn checkout_head(path: &Path) -> Option<CheckoutHead> {
-    let result = Command::new("git")
+    let result = read_command()
         .current_dir(path)
         .args(["symbolic-ref", "--quiet", "HEAD"])
         .output()
@@ -43,7 +51,7 @@ pub fn output(args: &[&str]) -> Option<String> {
 }
 
 pub fn bytes(args: &[&str]) -> Option<Vec<u8>> {
-    let result = Command::new("git").args(args).output().ok()?;
+    let result = read_command().args(args).output().ok()?;
     if !result.status.success() {
         return None;
     }
@@ -84,4 +92,19 @@ pub fn forge_origin() -> Option<(String, String)> {
         return None;
     }
     Some((host, path))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reads_never_take_optional_index_locks() {
+        let command = super::read_command();
+        let locks = command
+            .get_envs()
+            .find(|(name, _)| *name == "GIT_OPTIONAL_LOCKS");
+        assert_eq!(
+            locks,
+            Some(("GIT_OPTIONAL_LOCKS".as_ref(), Some("0".as_ref())))
+        );
+    }
 }

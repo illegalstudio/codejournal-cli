@@ -96,7 +96,7 @@ class CheckoutIdentityTest(unittest.TestCase):
         self.git(snapshot, "checkout", "-b", "snap/branch")
         project, checkout = self.init(snapshot)
         self.assertEqual(project["slug"], "source")
-        self.assertEqual((checkout["kind"], checkout["main_path"]), ("cow", str(self.source)))
+        self.assertEqual((checkout["kind"], checkout["main_path"]), ("cow", str(self.source.resolve())))
         self.assertEqual(checkout["branch"], "snap/branch")
 
     def test_foreign_origin_does_not_take_source_identity(self):
@@ -118,7 +118,7 @@ class CheckoutIdentityTest(unittest.TestCase):
         self.git(chained, "remote", "set-url", "main", str(snapshot))
         project, checkout = self.init(chained)
         self.assertEqual(project["slug"], "source")
-        self.assertEqual((checkout["kind"], checkout["main_path"]), ("cow", str(self.source)))
+        self.assertEqual((checkout["kind"], checkout["main_path"]), ("cow", str(self.source.resolve())))
 
     def test_orphan_snapshot_keeps_its_own_identity(self):
         self.git(self.source, "remote", "add", "main", str(self.base / "deleted"))
@@ -131,7 +131,7 @@ class CheckoutIdentityTest(unittest.TestCase):
         self.git(self.source, "worktree", "add", "-b", "feature", str(worktree))
         project, checkout = self.init(worktree)
         self.assertEqual(project["slug"], "source")
-        self.assertEqual((checkout["kind"], checkout["main_path"]), ("worktree", str(self.source)))
+        self.assertEqual((checkout["kind"], checkout["main_path"]), ("worktree", str(self.source.resolve())))
 
     def test_normalize_reclassifies_legacy_worktree_record(self):
         worktree = self.base / "worktree"
@@ -145,7 +145,7 @@ class CheckoutIdentityTest(unittest.TestCase):
                                 timeout=5, check=True)
         report = json.loads(result.stdout)
         self.assertEqual(report["updates"][0]["new_kind"], "worktree")
-        self.assertEqual(report["updates"][0]["new_main_path"], str(self.source))
+        self.assertEqual(report["updates"][0]["new_main_path"], str(self.source.resolve()))
 
     def test_normalize_merges_remote_free_worktree_into_main_owner(self):
         worktree = self.base / "worktree"

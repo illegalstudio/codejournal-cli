@@ -1,7 +1,5 @@
 use crate::project_folder::{self, Scope};
-use crate::{
-    api::Api, brief_focus, brief_format, config::Config, outbox, project, project_bootstrap,
-};
+use crate::{api::Api, brief_focus, brief_format, config::Config, project, project_bootstrap};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -71,7 +69,7 @@ pub fn online(source: &str, agent: &str, session: &str) -> Option<String> {
 }
 
 pub fn cache_path(cwd: &Path) -> Option<PathBuf> {
-    let parent = outbox::directory().ok()?.parent()?.to_path_buf();
+    let parent = crate::state_dirs::root().ok()?;
     let digest = Sha256::digest(cwd.to_string_lossy().as_bytes());
     Some(
         parent

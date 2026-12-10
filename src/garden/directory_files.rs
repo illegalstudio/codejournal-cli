@@ -2,7 +2,7 @@ use anyhow::{Context, Result, ensure};
 use std::{
     io::{BufRead, BufReader},
     path::Path,
-    process::{Child, ChildStdout, Command, Stdio},
+    process::{Child, ChildStdout, Stdio},
 };
 
 /// Merge Git's sorted tracked and untracked streams, keeping only a few filenames in memory.
@@ -42,7 +42,7 @@ struct GitFiles {
 
 impl GitFiles {
     fn start(root: &Path, path: &str, kind: &str) -> Result<Self> {
-        let mut child = Command::new("git")
+        let mut child = crate::git::read_command()
             .current_dir(root)
             .args([
                 "--literal-pathspecs",

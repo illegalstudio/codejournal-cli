@@ -1,5 +1,4 @@
 use anyhow::{Context, Result, bail};
-use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -115,9 +114,7 @@ impl Config {
 }
 
 pub fn path() -> Result<PathBuf> {
-    let dirs = ProjectDirs::from("com", "illegalstudio", "codejournal")
-        .context("cannot find user config directory")?;
-    let path = dirs.config_dir().join("config.json");
+    let path = crate::app_dirs::config()?.join("config.json");
     if path.file_name().is_none() {
         bail!("invalid config path");
     }

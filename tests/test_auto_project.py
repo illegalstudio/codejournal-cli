@@ -114,7 +114,7 @@ class AutoProjectTest(unittest.TestCase):
             "/api/v1/tenants/demo/projects",
             "/api/v1/tenants/demo/projects/new-project/entries",
         ])
-        self.assertEqual(Handler.calls[0][1]["path"], str(self.repo))
+        self.assertEqual(Handler.calls[0][1]["path"], str(self.repo.resolve()))
         self.assertEqual(Handler.calls[0][1]["kind"], "main")
 
     def test_offline_first_write_queues_project_before_entry(self):
@@ -136,7 +136,7 @@ class AutoProjectTest(unittest.TestCase):
         self.assertEqual([json.loads(path.read_text())["path"] for path in queued], [
             "/api/v1/tenants/demo/projects",
         ])
-        self.assertEqual(json.loads(queued[0].read_text())["body"]["path"], str(self.repo))
+        self.assertEqual(json.loads(queued[0].read_text())["body"]["path"], str(self.repo.resolve()))
 
     def test_collision_uses_canonical_slug_for_first_write(self):
         Handler.canonical = "new-project-2"
