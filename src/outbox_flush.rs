@@ -1,11 +1,12 @@
+mod identities;
+
 use crate::api::Api;
-use crate::{hook_project, outbox};
+use crate::outbox;
 use anyhow::{Result, bail};
 use fs2::FileExt;
+use identities::{Identities, Project};
 use serde_json::json;
-use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
-use std::path::Path;
 
 #[derive(Default)]
 pub struct Delivery {
@@ -13,6 +14,16 @@ pub struct Delivery {
     pub expired: usize,
     /// Unbound events removed after their 48-hour recovery window.
     pub unbound_removed: usize,
+    /// Why some events stay queued: the server rejected their checkout's project. Every other
+    /// event was still delivered.
+    pub rejection: Option<anyhow::Error>,
+}
+
+impl Delivery {
+    /// Fails with the rejection that kept some events queued, if any.
+    pub fn into_result(self) -> Result<()> {
+        self.rejection.map_or(Ok(()), Err)
+    }
 }
 
 pub fn run(api: &Api, tenant: &str) -> Result<Delivery> {
@@ -27,19 +38,22 @@ pub fn run(api: &Api, tenant: &str) -> Result<Delivery> {
         unbound_removed: outbox::expiry::sweep()?,
         ..Delivery::default()
     };
+    let origin = outbox::fingerprint(&api.server, tenant, &api.token);
+    let mut identities = Identities::default();
     loop {
-        let origin = outbox::fingerprint(&api.server, tenant, &api.token);
         let batch = outbox::entries()?
             .into_iter()
-            .filter(|(_, event)| event["origin"].as_str() == Some(origin.as_str()))
+            .filter(|(path, event)| {
+                event["origin"].as_str() == Some(origin.as_str()) && !identities.holds(path)
+            })
             .take(100)
             .collect::<Vec<_>>();
         if batch.is_empty() {
             break;
         }
-        let mut identities = HashMap::<String, Option<String>>::new();
+        let mut sendable = Vec::new();
         let mut events = Vec::new();
-        for (_, original) in &batch {
+        for (path, original) in batch {
             let mut event = original.clone();
             crate::hook::delegation_timestamps::normalize(&mut event)?;
             if let Some(fields) = event.as_object_mut() {
@@ -47,21 +61,26 @@ pub fn run(api: &Api, tenant: &str) -> Result<Delivery> {
                 fields.remove("origin_unavailable_reason");
             }
             if event["project_explicit"] != true
-                && let Some(path) = event["checkout_path"]
+                && let Some(checkout) = event["checkout_path"]
                     .as_str()
                     .or_else(|| event["cwd"].as_str())
             {
-                let slug = if let Some(cached) = identities.get(path) {
-                    cached.clone()
-                } else {
-                    let resolved = hook_project::resolve(api, tenant, Path::new(path))?;
-                    identities.insert(path.to_owned(), resolved.clone());
-                    resolved
-                };
-                event["project"] = json!(slug);
-                event["project_resolved"] = json!(slug.is_some());
+                match identities.project(api, tenant, checkout)? {
+                    Project::Resolved(slug) => {
+                        event["project"] = json!(slug);
+                        event["project_resolved"] = json!(slug.is_some());
+                    }
+                    Project::Held => {
+                        identities.hold(path);
+                        continue;
+                    }
+                }
             }
             events.push(event);
+            sendable.push((path, original));
+        }
+        if events.is_empty() {
+            continue;
         }
         let result = api.post_noqueue(
             &format!("/api/v1/tenants/{tenant}/client-events"),
@@ -72,7 +91,7 @@ pub fn run(api: &Api, tenant: &str) -> Result<Delivery> {
             .ok_or_else(|| anyhow::anyhow!("server did not acknowledge the batch"))?;
         let empty = Vec::new();
         let expired = result["expired"].as_array().unwrap_or(&empty);
-        for (path, event) in batch {
+        for (path, event) in sendable {
             if expired.contains(&event["id"]) && !acknowledged.contains(&event["id"]) {
                 let id = event["id"].as_str().unwrap_or("unknown");
                 eprintln!("Hook event {id} expired before delivery");
@@ -87,5 +106,6 @@ pub fn run(api: &Api, tenant: &str) -> Result<Delivery> {
             delivery.sent += 1;
         }
     }
+    delivery.rejection = identities.rejection();
     Ok(delivery)
 }

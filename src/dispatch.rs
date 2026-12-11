@@ -30,8 +30,7 @@ pub fn run(api: &api::Api, server: &str, tenant: &str, cli: Cli) -> Result<()> {
             if let Some(seconds) = after {
                 std::thread::sleep(std::time::Duration::from_secs(seconds));
             }
-            outbox_flush::run(&api, &tenant)?;
-            Ok(())
+            outbox_flush::run(&api, &tenant)?.into_result()
         }
         Command::Brief(args) => brief::run(&api, &tenant, project, args, cli.json),
         Command::Browse(args) => browse::run(&api, &tenant, project, args),

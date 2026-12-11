@@ -20,6 +20,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     canonical = "canonical"
     hook_calls = []
     events_applied = set()
+    rejected_remotes = set()
 
     def log_message(self, *_args):
         pass
@@ -49,6 +50,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         key = self.headers.get("Idempotency-Key")
         self.calls.append((key, self.path, body, time.monotonic()))
+        if self.path.endswith("/projects") and body.get("remote_url") in self.rejected_remotes:
+            self.respond(409, {"message": "Checkout history belongs to another project."})
+            return
         status = self.failures.pop(0) if self.failures else 201
         if status == 410:
             self.respond(410, {"error": "idempotency_response_evicted", "applied": True,
@@ -90,6 +94,7 @@ class AutoSyncCase(unittest.TestCase):
         Handler.retry_after = None
         Handler.hook_calls.clear()
         Handler.events_applied.clear()
+        Handler.rejected_remotes.clear()
         self.temp = tempfile.TemporaryDirectory(prefix="cj-auto-sync-")
         self.base = pathlib.Path(self.temp.name)
         config = self.base / "config/codejournal"

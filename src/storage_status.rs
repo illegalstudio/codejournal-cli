@@ -77,10 +77,14 @@ pub fn status(json_mode: bool, offline: bool, server_override: Option<&str>) -> 
 pub fn sync(api: &Api, json_mode: bool) -> Result<()> {
     api.get("/api/v1/me")?;
     let tenant = Config::load()?.tenant;
-    let hooks = outbox_flush::run(api, &tenant)?;
+    let mut hooks = outbox_flush::run(api, &tenant)?;
     let requests = request_outbox::flush(api);
     let resumed = crate::watches::recovery::resume(api, &tenant)?;
     let requests = requests.map_err(|error| crate::request_sync::blockage::explain(api, error))?;
+    // Writes and the other hook events were delivered; the held events still need a person.
+    if let Some(rejection) = hooks.rejection.take() {
+        return Err(rejection);
+    }
     let flushed = hooks.sent + requests.sent;
     crate::request_sync::status::synchronized(api, &tenant, hooks.expired)?;
     let reconciliation = crate::watches::recovery::reconcile(api, &tenant);

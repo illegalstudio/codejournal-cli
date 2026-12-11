@@ -52,13 +52,19 @@ pub fn run(server: Option<&str>, origin: &str) -> Result<()> {
             } else {
                 crate::outbox_flush::Delivery::default()
             };
-            Ok::<_, anyhow::Error>((requests + hooks.sent, hooks.expired))
-        })();
+            Ok::<_, anyhow::Error>((requests + hooks.sent, hooks.expired, hooks.rejection))
+        })()
+        .and_then(|(count, expired, rejection)| {
+            // Events held for a rejected checkout report their error after the rest went out.
+            saved.expired_hooks = saved.expired_hooks.saturating_add(expired);
+            if count > 0 {
+                saved.last_sync_at = Some(request_age::now());
+            }
+            rejection.map_or(Ok(count), Err)
+        });
         match delivery {
-            Ok((count, expired)) => {
-                saved.expired_hooks = saved.expired_hooks.saturating_add(expired);
+            Ok(count) => {
                 if count > 0 {
-                    saved.last_sync_at = Some(request_age::now());
                     saved.failures = 0;
                     saved.last_error = None;
                 }
