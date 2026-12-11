@@ -52,6 +52,7 @@ pub fn format(project: &Value) -> String {
             "archived:        {}",
             optional(&project["archived_at"], "no")
         ),
+        format!("paused:          {}", optional(&project["paused_at"], "no")),
         format!(
             "rules updated:   {}",
             optional(&project["rules_updated_at"], "never")

@@ -17,6 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 class Handler(http.server.BaseHTTPRequestHandler):
     calls = []
     canonical = None
+    unregistered = False
 
     def log_message(self, *_args):
         pass
@@ -51,8 +52,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        data = json.dumps({"project": {"slug": "p"}, "counts": {}, "rules": "Test rule"}).encode()
-        self.send_response(200)
+        status, payload = 200, {"project": {"slug": "p"}, "counts": {}, "rules": "Test rule"}
+        if "/projects/resolve?" in self.path and Handler.unregistered:
+            status, payload = 404, {"message": "Project not found"}
+        elif "/projects/resolve?" in self.path:
+            payload = {"project": {"slug": Handler.canonical or "p"}}
+        data = json.dumps(payload).encode()
+        self.send_response(status)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -76,6 +82,7 @@ class SessionFeedbackTest(unittest.TestCase):
     def setUp(self):
         Handler.calls.clear()
         Handler.canonical = None
+        Handler.unregistered = False
         self.temp = tempfile.TemporaryDirectory(prefix="cj-session-")
         self.addCleanup(self.temp.cleanup)
         self.base = pathlib.Path(self.temp.name)
@@ -158,6 +165,8 @@ class SessionFeedbackTest(unittest.TestCase):
 
     def test_delegation_hook_flushes_lifecycle_event_without_session(self):
         self.env["CODE_JOURNAL_HOOK_SYNC"] = "1"
+        # The background sync worker would race the synchronous flush for its lock.
+        self.env["CODE_JOURNAL_AUTO_SYNC"] = "off"
         delegation_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         self.cli("hook", "delegation", "question", payload={
             "delegation": {"id": delegation_id, "cwd": str(self.repo),
@@ -171,6 +180,8 @@ class SessionFeedbackTest(unittest.TestCase):
 
     def test_hook_events_are_acknowledged_and_removed_from_outbox(self):
         self.env["CODE_JOURNAL_HOOK_SYNC"] = "1"
+        # The background sync worker would race the synchronous flush for its lock.
+        self.env["CODE_JOURNAL_AUTO_SYNC"] = "off"
         self.hook("SessionStart", "session-one")
         self.hook("UserPromptSubmit", "session-one")
         self.cli("hook", "PostToolUse", payload={"session_id": "session-one",
@@ -197,12 +208,27 @@ class SessionFeedbackTest(unittest.TestCase):
         event["origin"] = hashlib.sha256(json.dumps([server, "demo", "test-token"], separators=(",", ":")).encode()).hexdigest()
         (outbox / "0001.json").write_text(json.dumps(event))
         self.cli("sync")
-        project = next(body for path, body in Handler.calls if path.endswith("/projects"))
         delivered = next(item for path, body in Handler.calls
                          if path.endswith("/client-events") for item in body["events"]
                          if item["id"] == event["id"])
-        self.assertEqual((project["path"], project["kind"]), (str(self.repo.resolve()), "main"))
         self.assertEqual(delivered["project"], "repo-2")
+        self.assertFalse(any(path.endswith("/projects") for path, _ in Handler.calls))
+
+    def test_queued_hook_events_of_a_checkout_without_project_are_discarded(self):
+        Handler.unregistered = True
+        outbox = self.base / "state" / "codejournal" / "outbox"
+        outbox.mkdir(parents=True)
+        event = {"id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd", "type": "start",
+                 "session": "inactive", "agent": "codex", "project": "repo",
+                 "project_explicit": False, "host": socket.gethostname(), "cwd": str(self.repo),
+                 "checkout_path": str(self.repo), "ts": "2026-09-28T12:00:00Z"}
+        server = f"http://127.0.0.1:{self.server.server_port}"
+        event["origin"] = hashlib.sha256(json.dumps([server, "demo", "test-token"], separators=(",", ":")).encode()).hexdigest()
+        (outbox / "0001.json").write_text(json.dumps(event))
+        self.cli("sync")
+        self.assertFalse((outbox / "0001.json").exists())
+        self.assertFalse(any(path.endswith("/client-events") or path.endswith("/projects")
+                             for path, _ in Handler.calls))
 
     def test_hook_outbox_is_bound_to_its_original_credentials_and_workspace(self):
         self.env["CODE_JOURNAL_HOOK_FLUSH"] = "off"

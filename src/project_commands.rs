@@ -4,6 +4,7 @@ use crate::{attribution, git, output, project, project_detail, project_paths};
 use anyhow::{Result, bail};
 use serde_json::{Value, json};
 
+mod activation;
 pub(crate) mod archive;
 
 pub fn run(
@@ -23,6 +24,8 @@ pub fn run(
         ProjectAction::Restore => {
             crate::project_commands::archive::run(api, tenant, &slug()?, false, json_mode)
         }
+        ProjectAction::Activate => activation::activate(api, tenant, explicit, json_mode),
+        ProjectAction::Deactivate => activation::deactivate(api, tenant, explicit, json_mode),
         ProjectAction::Init { name } => {
             crate::project_init::run(api, tenant, explicit, name.as_deref(), json_mode)
         }

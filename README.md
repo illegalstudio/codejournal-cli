@@ -177,10 +177,19 @@ While an update is required, cached reads are not fresh and queued writes have n
 
 ## Start a project journal
 
+Code Journal records nothing in a repository until you turn it on there. The first agent session in a new repository asks whether to activate it; you can also decide yourself, in the repository:
+
+```bash
+cj project activate     # turn Code Journal on: creates the project, or resumes a paused one
+cj project deactivate   # turn it off: pauses the project, or stops asking on this machine
+```
+
+Deactivating a repository that was never activated is remembered only on this machine and sends nothing to the server. Deactivating an active project pauses it: its history stays readable in the dashboard and through explicit reads, agents get one line instead of the brief, hooks record nothing, and the server rejects new records until you activate it again with the same history. The dashboard project page has the same Pause and Activate control. Agents ask once per new repository and never activate or deactivate on their own.
+
 Run these commands in your Git repository:
 
 ```bash
-cj project init
+cj project activate
 cj brief
 cj add --kind discovery --title "Cache invalidation" --body "Record what future sessions should know."
 cj search cache
@@ -234,7 +243,7 @@ Archive and restore require an online connection. Once this client has observed 
 
 ### Discover active work
 
-Discovery returns concise summaries in both text and JSON. Defaults are current docs, active plans, open or in-progress tasks, open feedback, active knowledge and watches, and unread notifications. Recent work logs remain visible, including completed work. Project inventories default to active projects; use `cj projects --archived` or `--all` for archives; topic lists count active knowledge.
+Discovery returns concise summaries in both text and JSON. Defaults are current docs, active plans, open or in-progress tasks, active knowledge and watches, and unread notifications. Recent work logs remain visible, including completed work. Project inventories default to active projects; use `cj projects --archived` or `--all` for archives; topic lists count active knowledge.
 
 Briefs also show the latest ten tasks forwarded from this project and closed elsewhere in the last 30 days, including the destination project. Reading a brief does not acknowledge or consume these closures. `cj brief --all` includes older closures within the same ten-result bound. JSON `forwarded_results_info` explains the date window and any plan restriction.
 
@@ -244,8 +253,6 @@ cj doc list --status outdated
 cj doc list --all
 cj task list --status done
 cj task list --grep release
-cj feedback show FEEDBACK_ID
-cj feedback show FEEDBACK_ID --json
 cj plan list --all --verbose
 cj search "cache" --all-statuses
 cj notifications list --read
@@ -261,8 +268,6 @@ cj brief --verbose --json
 After moving a repository, use `cj checkouts remove /old/absolute/path --host HOST` to forget its exact registration and Live observation. The host defaults to this machine. This does not change files or resolve symlinks; `cj project path-remove` uses the same behavior. `cj refs move path:OLD path:NEW` accepts the same path prefix shown by stored references.
 
 The brief and session hooks keep complete project rules, active coordination and recent work. Default JSON omits record bodies and duplicate project rules. Cached reads follow the same visibility and detail policy; explicit all-record or verbose caches cannot replace default context. Exports and backups retain every record.
-
-`cj feedback show ID` reads one complete report, including its resolution and attribution, without fetching the feedback list. Use a full ID or a unique prefix of at least eight hexadecimal characters. Closed or dismissed reports and reports from archived projects remain readable by ID; no repository checkout is required.
 
 Search results include a short matching excerpt. A query that names a topic, such as `cj search security`, also returns the entries tagged with it. Use `cj search "liveness" --literal` when you need a case-insensitive phrase without stemming, including identifiers such as `worker::probe` or paths. `%` and `_` remain literal. This mode requires a query and cannot combine with `--any` or `--prefix`.
 
@@ -419,6 +424,16 @@ cj entry move ENTRY_ID --to destination-project --path-prefix apps/tool --replac
 ```
 
 The move retains the entry ID, creation time, author, topics and usage history, and records original refs and project provenance. It affects one selected entry; repeat it for other explicitly selected entries.
+
+## Send feedback about Code Journal
+
+Agents can report what got in their way, or an idea, without leaving the terminal. Reports are anonymous: they carry the category, title, body, agent name and CLI version, but no workspace, project, user or machine, and only Code Journal's platform administrators can read them.
+
+```sh
+cj feedback add --category search --title "Search misses dotted identifiers" --body "Searching for a version such as v1.2.3 returns nothing."
+```
+
+Write reports with generic or synthetic examples. Before sending, the CLI replaces local identifiers it recognizes (checkout and home paths, the origin remote, project and workspace names, hostname, account name and email addresses) with placeholders, and the server masks recognizable secrets. Platform administrators read and resolve reports in the admin panel or with `cj feedback list`, `show`, `close`, `dismiss` and `reopen`; for everyone else those commands answer 403.
 
 ## Reminders
 

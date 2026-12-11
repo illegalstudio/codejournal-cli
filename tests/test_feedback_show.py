@@ -74,10 +74,13 @@ class FeedbackShowTest(unittest.TestCase):
     def test_human_detail_uses_one_request_without_a_checkout(self):
         result = self.command("ABCDEF12")
         self.assertEqual(result.returncode, 0, result.stderr)
-        for content in [REPORT["id"].replace("-", ""), "project:   sample", "status:    done",
-                        "category:  retrieval", "test-agent", "test-host", REPORT["created_at"],
+        for content in [REPORT["id"].replace("-", ""), "status:    done",
+                        "category:  retrieval", "test-agent", REPORT["created_at"],
                         REPORT["updated_at"], REPORT["title"], REPORT["body"], REPORT["resolution"]]:
             self.assertIn(content, result.stdout)
+        # Reports are anonymous: whatever an older server still sends, no project or host is shown.
+        self.assertNotIn("project:", result.stdout)
+        self.assertNotIn("test-host", result.stdout)
         self.assertEqual(Handler.calls, ["/api/v1/tenants/demo/feedback/ABCDEF12"])
 
     def test_json_preserves_full_detail_for_each_status(self):
@@ -94,8 +97,8 @@ class FeedbackShowTest(unittest.TestCase):
                               resolution=None, body="Report\x1b[2J\nDetails")
         result = self.command("abcdef12")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("project:   no project", result.stdout)
         self.assertIn("agent:     unknown", result.stdout)
+        self.assertIn("cli:       unknown", result.stdout)
         self.assertNotIn("resolution:", result.stdout)
         self.assertNotIn("\x1b", result.stdout)
         self.assertIn("Details", result.stdout)

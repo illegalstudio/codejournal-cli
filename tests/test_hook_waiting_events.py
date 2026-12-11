@@ -20,6 +20,7 @@ class HookWaitingEventsTest(unittest.TestCase):
     def test_waiting_prompts_record_session_activity_without_notifications(self):
         case = self.case
         case.env["CODE_JOURNAL_HOOK_SYNC"] = "1"
+        case.env["CODE_JOURNAL_AUTO_SYNC"] = "off"
         case.hook("SessionStart", "session-wait")
         base = {"session_id": "session-wait", "cwd": str(case.repo)}
         prompts = [("idle_prompt", "Claude is waiting for your input"),

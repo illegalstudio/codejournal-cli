@@ -38,6 +38,16 @@ pub struct BriefArgs {
 }
 
 pub fn run(api: &Api, tenant: &str, name: Option<&str>, args: BriefArgs, json: bool) -> Result<()> {
+    if name.is_none()
+        && api.auto_project
+        && let Some((state, notice)) = crate::project_activation::brief_notice(api, tenant)
+    {
+        return output::emit(
+            &json!({"active": false, "state": state, "message": notice}),
+            notice,
+            json,
+        );
+    }
     let path = format!("/api/v1/tenants/{tenant}/projects/{}", project::slug(name)?);
     let agent = attribution::agent(args.agent.as_deref());
     let session = args.session_key.or_else(session_state::current_id);
@@ -67,7 +77,7 @@ pub fn run(api: &Api, tenant: &str, name: Option<&str>, args: BriefArgs, json: b
             "log_limit": args.log_limit, "agent": agent, "session": session, "audit": args.audit,
             "visibility": if args.all { "all" } else { "active" }, "summary": !args.verbose}),
     )?;
-    if result["archived"] == true {
+    if crate::project_commands::archive::locked(&result) {
         return output::emit(
             &result,
             &crate::project_commands::archive::message(&result),

@@ -33,7 +33,7 @@ pub fn handle(event: &str, payload: &Value, session: &str, cwd: &Path) -> Result
     if state.journal_active == Some(false) {
         session_state::save(session, &state)?;
         if event == "SessionStart" {
-            hook_output::no_project();
+            hook_output::inactive(state.inactive.as_deref());
         }
         return Ok(());
     }

@@ -8,7 +8,7 @@ pub fn render(
     pinned_limit: u32,
     log_limit: u32,
 ) -> String {
-    if data["archived"] == true {
+    if crate::project_commands::archive::locked(data) {
         return crate::project_commands::archive::message(data);
     }
     let project = &data["project"];

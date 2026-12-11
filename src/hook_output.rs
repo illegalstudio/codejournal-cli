@@ -105,14 +105,24 @@ pub fn stop(payload: &Value, cwd: &Path, state: &mut session_state::SessionState
     );
 }
 
-pub fn no_project() {
+/// Why this session records nothing: a repository the user never activated, one they turned
+/// off on this machine, or a folder outside any project.
+pub fn inactive(reason: Option<&str>) {
+    let notice = match reason {
+        Some("new") => NEW_REPOSITORY.to_owned(),
+        Some("declined") => DECLINED_REPOSITORY.to_owned(),
+        _ => crate::project_folder::notice(),
+    };
     crate::stdout::println!(
         "{}",
         json!({"journal_active": false, "hookSpecificOutput": {
-            "hookEventName": "SessionStart", "additionalContext": crate::project_folder::notice()
+            "hookEventName": "SessionStart", "additionalContext": notice
         }})
     );
 }
+
+const NEW_REPOSITORY: &str = "Code Journal is not active in this repository yet, so nothing is being recorded. Ask the user once, early in this session, whether to turn it on here. If they agree, run `cj project activate`; if they decline, run `cj project deactivate` so agents stop asking on this machine. Until they decide, do not run cj commands that write here.";
+const DECLINED_REPOSITORY: &str = "Code Journal is turned off for this repository on this machine, so nothing is being recorded. Do not record anything with cj here; run `cj project activate` only if the user asks to turn it on.";
 
 fn context(event: &str, text: &str) {
     crate::stdout::println!(

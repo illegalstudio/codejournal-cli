@@ -22,8 +22,8 @@ class HookProjectRejectionTest(HookOutboxCase):
                      self.save(origin)[1]["id"]}
         return blocked, held, delivered
 
-    def project_requests(self):
-        return [body for _key, path, body, _time in Handler.calls if path.endswith("/projects")]
+    def project_lookups(self):
+        return Handler.resolve_calls
 
     def test_sync_delivers_other_events_and_names_the_rejected_checkout(self):
         blocked, held, delivered = self.queue_mixed()
@@ -31,10 +31,11 @@ class HookProjectRejectionTest(HookOutboxCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn(f"2 hook event(s) stay queued because the server rejected the project of {blocked}",
                       result.stderr)
-        self.assertIn("409", result.stderr)
+        self.assertIn("422", result.stderr)
         self.assertEqual(Handler.events_applied, delivered)
         self.assertEqual(sorted(self.folder.glob("*.json")), sorted(held))
-        self.assertEqual([body["remote_url"] for body in self.project_requests()].count(BLOCKED), 1)
+        self.assertEqual(self.project_lookups().count(BLOCKED), 1)
+        self.assertFalse(any(path.endswith("/projects") for _key, path, _body, _time in Handler.calls))
 
         Handler.rejected_remotes.clear()
         self.cli("sync")

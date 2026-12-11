@@ -10,6 +10,8 @@ use std::path::PathBuf;
 #[serde(default)]
 pub struct SessionState {
     pub journal_active: Option<bool>,
+    /// Why Code Journal is off for this checkout: `new` (never activated) or `declined` here.
+    pub inactive: Option<String>,
     pub project: Option<String>,
     pub repo_common: Option<String>,
     pub commits: Vec<String>,

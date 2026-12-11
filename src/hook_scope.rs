@@ -16,7 +16,14 @@ pub fn prepare(state: &mut SessionState, event: &str) {
         return;
     }
     if state.root.is_some() {
-        state.journal_active = Some(true);
+        // Without an answer (offline or signed out) events stay queued; delivery discards
+        // those of a checkout that turns out to have no project.
+        state.inactive = match crate::project_activation::for_hooks() {
+            crate::project_activation::Activation::New => Some("new".to_owned()),
+            crate::project_activation::Activation::Declined => Some("declined".to_owned()),
+            _ => None,
+        };
+        state.journal_active = Some(state.inactive.is_none());
         return;
     }
     let scope = (|| {

@@ -35,6 +35,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.respond(200, {"tasks": [{"id": PLAN_ID}]})
         elif path.endswith("/rules"):
             self.respond(200, {"rules": "- Run focused tests."})
+        elif "/feedback" in path:
+            self.respond(403, {"message": "Feedback is visible only to platform administrators."})
         else:
             self.respond(404, {"error": "unknown route"})
 
@@ -42,6 +44,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         size = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(size))
         self.calls.append((self.command, self.path, body))
+        if self.command == "PATCH" and "/feedback/" in self.path:
+            return self.respond(403, {"message": "Feedback is visible only to platform administrators."})
         response = {"rules": body["rules"]} if self.path.endswith("/rules") else {"ok": True}
         if self.path.endswith("/entries") and self.entry_response is not None:
             response = self.entry_response

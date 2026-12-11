@@ -38,7 +38,7 @@ pub fn run(
     let payload = json!({"projects": projects.iter().map(|project| json!({
         "slug": project["slug"], "name": project["name"],
         "remote_url": project["remote_url"], "active_entries": project["active_entries"],
-        "archived_at": project["archived_at"], "has_rules": project["has_rules"], "locked": project["locked"].as_bool().unwrap_or(false),
+        "archived_at": project["archived_at"], "paused_at": project["paused_at"], "has_rules": project["has_rules"], "locked": project["locked"].as_bool().unwrap_or(false),
     })).collect::<Vec<_>>()});
     output::emit(&payload, &text, json_mode)
 }
@@ -48,6 +48,8 @@ fn line(project: &Value) -> String {
     // Free workspaces read one project; the others keep their writes until a switch or upgrade.
     let locked = if project["archived_at"].is_string() {
         "  (archived, read-only)"
+    } else if project["paused_at"].is_string() {
+        "  (paused, records nothing)"
     } else if project["locked"] == true {
         "  (locked on Free)"
     } else {

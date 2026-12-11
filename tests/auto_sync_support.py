@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -21,6 +22,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     hook_calls = []
     events_applied = set()
     rejected_remotes = set()
+    resolve_calls = []
 
     def log_message(self, *_args):
         pass
@@ -35,7 +37,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if "/requests/" in self.path:
+        if "/projects/resolve?" in self.path:
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            remote = query.get("remote_url", [""])[0]
+            self.resolve_calls.append(remote)
+            if remote in self.rejected_remotes:
+                self.respond(422, {"message": "Checkout history belongs to another project."})
+            else:
+                self.respond(200, {"project": {"slug": self.canonical}})
+        elif "/requests/" in self.path:
             self.respond(404, {"message": "missing"})
         else:
             self.respond(200, {"projects": [], "watches": [], "tenant": {"slug": "demo"}})
@@ -95,6 +105,7 @@ class AutoSyncCase(unittest.TestCase):
         Handler.hook_calls.clear()
         Handler.events_applied.clear()
         Handler.rejected_remotes.clear()
+        Handler.resolve_calls.clear()
         self.temp = tempfile.TemporaryDirectory(prefix="cj-auto-sync-")
         self.base = pathlib.Path(self.temp.name)
         config = self.base / "config/codejournal"

@@ -33,7 +33,8 @@ class FeedbackOfflineTest(AuditCase):
     def test_offline_creation_does_not_require_keyring_access(self):
         self.env.pop("CJ_TOKEN")
         self.env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={self.base}/missing-bus"
-        result = self.cli("--offline", "--json", "plan", "create", "--title", "Offline", "--body", "Queued work")
+        result = self.cli("--offline", "--json", "plan", "create", "--project", "fixture", "--title", "Offline",
+                          "--body", "Queued work")
         self.assertEqual(result.returncode, 0, result.stderr)
         receipt = json.loads(result.stdout)
         self.assertEqual(receipt["id"], receipt["request_id"])

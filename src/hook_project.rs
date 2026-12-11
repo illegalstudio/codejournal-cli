@@ -1,6 +1,5 @@
-use crate::{api::Api, api_cache, attribution, checkout_identity, project, project_bootstrap};
+use crate::{api::Api, checkout_identity};
 use anyhow::Result;
-use serde_json::json;
 use std::path::Path;
 
 pub fn resolve(api: &Api, tenant: &str, path: &Path) -> Result<Option<String>> {
@@ -13,26 +12,24 @@ pub fn resolve(api: &Api, tenant: &str, path: &Path) -> Result<Option<String>> {
             _ => Ok(None),
         };
     };
-    let key = project_bootstrap::cache_key(
-        tenant,
-        &checkout.root.to_string_lossy(),
-        checkout.origin.as_deref(),
-    );
-    if let Ok(value) = api_cache::read(api.server(), &api.token, &key)
-        && let Some(slug) = value["slug"].as_str()
-    {
-        return Ok(Some(crate::project_cache::canonical(api, tenant, slug)?));
+    // Events only exist for checkouts whose project the user activated; nothing is created here.
+    if let Some(slug) = crate::project_activation::cached(api, tenant, &checkout) {
+        return Ok(Some(slug));
     }
-    let body = json!({
-        "slug": project::slug_for(&checkout), "name": project::name_for(&checkout),
-        "remote_url": checkout.origin, "host": attribution::host(),
-        "path": checkout.root, "kind": checkout.kind, "branch": checkout.branch,
-        "main_path": checkout.main_path(),
-    });
-    let response = api.post_noqueue(&format!("/api/v1/tenants/{tenant}/projects"), &body)?;
-    let slug = response["project"]["slug"]
-        .as_str()
-        .ok_or_else(|| anyhow::anyhow!("project creation returned no slug"))?;
-    api_cache::write(api.server(), &api.token, &key, &json!({"slug": slug}))?;
-    Ok(Some(slug.to_owned()))
+    match crate::project_activation::lookup(api, tenant, &checkout)? {
+        Some(slug) => Ok(Some(slug)),
+        None => Err(InactiveCheckout.into()),
+    }
 }
+
+/// The checkout has no project, so its queued events are discarded instead of delivered.
+#[derive(Debug)]
+pub struct InactiveCheckout;
+
+impl std::fmt::Display for InactiveCheckout {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Code Journal is not active for this checkout")
+    }
+}
+
+impl std::error::Error for InactiveCheckout {}

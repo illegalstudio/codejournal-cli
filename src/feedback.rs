@@ -1,7 +1,8 @@
 use crate::api::Api;
 use crate::feedback_args::{FeedbackAction, FeedbackAddArgs, FeedbackListArgs};
-use crate::{attribution, checkout_identity, input, output, project, project_bootstrap};
-use anyhow::{Result, bail};
+use crate::feedback_scrub::Identifiers;
+use crate::{attribution, input, output};
+use anyhow::Result;
 use serde_json::{Value, json};
 
 fn path(tenant: &str) -> String {
@@ -14,15 +15,9 @@ fn string(value: &Value) -> &str {
     value.as_str().unwrap_or("")
 }
 
-pub fn run(
-    api: &Api,
-    tenant: &str,
-    explicit_project: Option<&str>,
-    action: FeedbackAction,
-    json_mode: bool,
-) -> Result<()> {
+pub fn run(api: &Api, tenant: &str, action: FeedbackAction, json_mode: bool) -> Result<()> {
     match action {
-        FeedbackAction::Add(args) => add(api, tenant, explicit_project, args, json_mode),
+        FeedbackAction::Add(args) => add(api, tenant, args, json_mode),
         FeedbackAction::List(args) => list(api, tenant, args, json_mode),
         FeedbackAction::Show { id } => crate::feedback_show::show(api, tenant, &id, json_mode),
         FeedbackAction::Close { id, note } => status(api, tenant, &id, "done", note, json_mode),
@@ -33,38 +28,39 @@ pub fn run(
     }
 }
 
-fn add(
-    api: &Api,
-    tenant: &str,
-    explicit_project: Option<&str>,
-    args: FeedbackAddArgs,
-    json_mode: bool,
-) -> Result<()> {
-    let body = input::body(args.body, args.body_file)?;
-    let project = if explicit_project.is_some() {
-        project::slug(explicit_project)?
-    } else if checkout_identity::current().is_some() {
-        project_bootstrap::ensure(api, tenant, false)?
-    } else {
-        bail!("{}", project::missing_here());
-    };
+/// Reports carry no workspace, project or machine: platform administrators read them all together.
+fn add(api: &Api, tenant: &str, args: FeedbackAddArgs, json_mode: bool) -> Result<()> {
+    let identifiers = Identifiers::local(tenant);
+    let (title, replaced_title) = identifiers.scrub(&args.title);
+    let (body, replaced_body) = identifiers.scrub(&input::body(args.body, args.body_file)?);
     let response = api.post(
         &path(tenant),
         &json!({
-            "project": project, "category": args.category, "title": args.title,
-            "body": body, "force": args.force, "agent": attribution::agent(args.agent.as_deref()),
-            "host": attribution::host(),
+            "category": args.category, "title": title, "body": body, "force": args.force,
+            "agent": attribution::agent(args.agent.as_deref()),
         }),
     )?;
     let item = &response["feedback"];
+    let replaced = replaced_title + replaced_body;
+    let warnings: Vec<String> = (replaced > 0)
+        .then(|| {
+            format!("Replaced {replaced} local identifier(s) with placeholders before sending.")
+        })
+        .into_iter()
+        .collect();
+    let mut text = format!(
+        "Recorded anonymous feedback {} ({}): {}",
+        short(string(&item["id"])),
+        string(&item["category"]),
+        string(&item["title"])
+    );
+    for warning in &warnings {
+        text.push_str(&format!("\n{warning}"));
+    }
+    text.push_str("\nTell the user about it in your final message.");
     output::emit(
-        &json!({"feedback": item, "queued": false, "warnings": []}),
-        &format!(
-            "Recorded feedback {} ({}): {}\nTell the user about it in your final message.",
-            short(string(&item["id"])),
-            string(&item["category"]),
-            string(&item["title"])
-        ),
+        &json!({"feedback": item, "queued": false, "warnings": warnings}),
+        &text,
         json_mode,
     )
 }
@@ -91,14 +87,13 @@ fn list(api: &Api, tenant: &str, args: FeedbackListArgs, json_mode: bool) -> Res
     for item in result["feedback"].as_array().into_iter().flatten() {
         let date = string(&item["created_at"]);
         lines.push(format!(
-            "  {}  {:<9} {:<10} {}  {}  [{}, {}]",
+            "  {}  {:<9} {:<10} {}  {}  [{}]",
             short(string(&item["id"])),
             string(&item["status"]),
             string(&item["category"]),
             &date[..date.len().min(10)],
             string(&item["title"]),
-            item["agent"].as_str().unwrap_or("unknown"),
-            item["project_slug"].as_str().unwrap_or("no project")
+            item["agent"].as_str().unwrap_or("unknown")
         ));
         if args.verbose {
             lines.extend(

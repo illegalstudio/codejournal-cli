@@ -11,6 +11,8 @@ pub enum Project {
     Resolved(Option<String>),
     /// The server rejected this checkout's project: its events stay queued.
     Held,
+    /// Code Journal is not active for this checkout: its events are discarded.
+    Inactive,
 }
 
 /// Checkout identities resolved during one delivery run. A rejection that concerns one
@@ -35,6 +37,13 @@ impl Identities {
             Ok(slug) => {
                 self.resolved.insert(checkout.to_owned(), slug.clone());
                 Ok(Project::Resolved(slug))
+            }
+            Err(error)
+                if error
+                    .downcast_ref::<hook_project::InactiveCheckout>()
+                    .is_some() =>
+            {
+                Ok(Project::Inactive)
             }
             Err(error) if rejected_for_good(&error) => {
                 self.rejected.insert(checkout.to_owned());

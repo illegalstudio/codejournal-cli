@@ -20,7 +20,7 @@ pub fn checkout(api: &Api, endpoint: &str, tenant: &str, slug: &str) -> Result<V
     if request_outbox::has_project_init(api.server(), &projects, slug)? {
         result.context("Checkout registration is queued. Synchronize it with cj sync, then retry")
     } else {
-        result.context("This Git checkout has not resolved to a Code Journal project. If registration just started, retry shortly. Otherwise run cj project init here or select an existing project with --project SLUG")
+        result.context("This Git checkout has no Code Journal project: Code Journal is not active for this repository. Ask the user whether to turn it on with cj project activate, or select an existing project with --project SLUG")
     }
 }
 

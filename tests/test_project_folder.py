@@ -91,11 +91,17 @@ class ProjectFolderTest(unittest.TestCase):
 
     def test_plain_directory_refuses_writes_without_creating_a_project(self):
         for args in (["add", "--kind", "gotcha", "--title", "x", "--body", "y"],
-                     ["feedback", "add", "--category", "bug", "--title", "x", "--body", "y"],
                      ["rules", "set", "Rule"]):
             result = self.cli(*args)
             self.assertNotEqual(result.returncode, 0, args)
             self.assertIn("no Code Journal project here", result.stderr)
+        self.assertEqual(self.created_projects(), [])
+
+    def test_feedback_needs_no_project_and_creates_none(self):
+        result = self.cli("feedback", "add", "--category", "bug", "--title", "x", "--body", "y")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([path for method, path, _ in Handler.calls if method == "POST"],
+                         ["/api/v1/tenants/demo/feedback"])
         self.assertEqual(self.created_projects(), [])
 
     def test_unregistered_sessions_never_request_a_work_log(self):

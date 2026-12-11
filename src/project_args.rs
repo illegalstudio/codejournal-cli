@@ -17,6 +17,10 @@ pub enum ProjectAction {
     Archive,
     /// Restore this archived project and allow writes again. Requires an online connection.
     Restore,
+    /// Turn Code Journal on for this repository: create its project or resume a paused one.
+    Activate,
+    /// Turn Code Journal off: pause this project, or stop asking here if it was never activated.
+    Deactivate,
     Init {
         #[arg(long)]
         name: Option<String>,

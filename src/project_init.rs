@@ -35,6 +35,9 @@ pub fn run(
         body["kind"] = json!("folder");
     }
     let result = api.post(&format!("/api/v1/tenants/{tenant}/projects"), &body)?;
+    if let Some(checkout) = &checkout {
+        crate::project_decline::clear(api.server(), tenant, checkout)?;
+    }
     let recorded = result["project"]["slug"].as_str().unwrap_or(&slug);
     let text = if folder.is_some() {
         format!("Initialized project {recorded} for this folder.")

@@ -56,7 +56,7 @@ class PlanSizeTest(AuditCase):
         self.assertEqual(len(large['warnings']), 1)
 
     def test_queued_creation_and_mutation_confirmations_include_sizes(self):
-        result = self.cli('--json', '--offline', 'plan', 'create', '--title', 'Synthetic', '--body-file', '-', stdin='x' * 99797)
+        result = self.cli('--json', '--offline', 'plan', 'create', '--project', 'fixture', '--title', 'Synthetic', '--body-file', '-', stdin='x' * 99797)
         self.assertEqual(result.returncode, 0, result.stderr)
         value = json.loads(result.stdout)
         self.assertTrue(value['queued'])

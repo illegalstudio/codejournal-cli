@@ -43,7 +43,8 @@ class FeedbackCliTest(unittest.TestCase):
         (config / "config.json").write_text(json.dumps({
             "server": f"http://127.0.0.1:{self.server.server_port}", "tenant": "demo"
         }))
-        self.env = dict(os.environ, XDG_CONFIG_HOME=self.temp.name, CJ_TOKEN="test-token")
+        self.env = dict(os.environ, XDG_CONFIG_HOME=self.temp.name, CJ_TOKEN="test-token",
+                        CODE_JOURNAL_HOST="synthetic-machine")
 
     def command(self, *args, stdin=None):
         return subprocess.run([self.binary, "--project", "p", *args], cwd=self.repo,
@@ -140,6 +141,28 @@ class FeedbackCliTest(unittest.TestCase):
         local = self.attempt("task", "add", "--title", "Local", "--ref", "path:docs/spec.md", "--destination-refs")
         self.assertNotEqual(local.returncode, 0)
         self.assertIn("--to", local.stderr)
+
+    def test_feedback_leaves_out_local_identifiers(self):
+        repo = os.path.realpath(self.repo)
+        home = os.path.expanduser("~")
+        result = self.command("feedback", "add", "--category", "bug", "--title", f"Fails in {repo}",
+                              "--body", f"Config {home}/.config on synthetic-machine, remote "
+                                        "https://github.com/example/fixture.git, owner ops@example.test")
+        call = Handler.calls[-1]
+        self.assertEqual(call[1], "/api/v1/tenants/demo/feedback")
+        self.assertNotIn("project", call[2])
+        self.assertNotIn("host", call[2])
+        self.assertEqual(call[2]["title"], "Fails in <repo>")
+        self.assertEqual(call[2]["body"], "Config ~/.config on <host>, remote "
+                                          "https://<repository>.git, owner <email>")
+        self.assertIn("Replaced 5 local identifier(s)", result.stdout)
+
+    def test_feedback_reads_explain_the_platform_admin_rule(self):
+        for args in (("feedback", "list"), ("feedback", "show", "abcdef12"), ("feedback", "close", "abcdef12")):
+            result = self.attempt(*args)
+            self.assertNotEqual(result.returncode, 0, args)
+            self.assertIn("API returned 403", result.stderr)
+            self.assertIn("platform administrators", result.stderr)
 
 
 if __name__ == "__main__":

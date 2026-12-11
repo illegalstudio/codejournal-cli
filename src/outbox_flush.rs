@@ -74,6 +74,10 @@ pub fn run(api: &Api, tenant: &str) -> Result<Delivery> {
                         identities.hold(path);
                         continue;
                     }
+                    Project::Inactive => {
+                        fs::remove_file(&path)?;
+                        continue;
+                    }
                 }
             }
             events.push(event);

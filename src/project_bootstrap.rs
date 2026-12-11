@@ -1,6 +1,6 @@
 use crate::api_cache;
-use crate::request_outbox::{self, QueuedWrite};
-use crate::{api::Api, attribution, checkout_identity, project, project_provides};
+use crate::request_outbox;
+use crate::{api::Api, attribution, checkout_identity, project};
 use anyhow::{Result, bail};
 use serde_json::json;
 
@@ -77,45 +77,30 @@ pub fn resolved_slug(api: &Api, tenant: &str, explicit: Option<&str>) -> Result<
     Ok(path.rsplit('/').next().unwrap_or(&current).to_owned())
 }
 
+/// The project slug for a write from the current checkout. Writes never create a project: a
+/// checkout whose project the user has not activated is refused with what to ask the user.
 pub fn ensure(api: &Api, tenant: &str, force: bool) -> Result<String> {
     let slug = project::slug(None)?;
     let base = format!("/api/v1/tenants/{tenant}/projects");
-    let checkout = checkout_identity::current();
-    let key = checkout
-        .as_ref()
-        .map(|item| cache_key(tenant, &item.root.to_string_lossy(), item.origin.as_deref()));
-    if !force
-        && let Some(key) = &key
-        && let Ok(cached) = api_cache::read(api.server(), &api.token, key)
-        && let Some(canonical) = cached["slug"].as_str()
-    {
-        return crate::project_cache::canonical(api, tenant, canonical);
-    }
-    if api.offline() && request_outbox::has_project_init(api.server(), &base, &slug)? {
-        return Ok(slug);
-    }
-    let mut body = json!({"slug": slug, "name": project::name(None)?,
-        "remote_url": checkout.as_ref().and_then(|item| item.origin.clone()),
-        "provides": {"auto": project_provides::detect(), "manual": []}});
-    if let Some(checkout) = &checkout {
-        body["host"] = json!(attribution::host());
-        body["path"] = json!(checkout.root);
-        body["kind"] = json!(checkout.kind);
-        body["branch"] = json!(checkout.branch);
-        body["main_path"] = json!(checkout.main_path());
-    }
-    let created = match api.post(&base, &body) {
-        Ok(value) => value["project"]["slug"]
-            .as_str()
-            .unwrap_or(&slug)
-            .to_owned(),
-        Err(error) if error.downcast_ref::<QueuedWrite>().is_some() => slug,
-        Err(error) => return Err(error),
+    let Some(checkout) = checkout_identity::current() else {
+        bail!("{}", project::missing_here());
     };
-    if let Some(key) = key {
-        api_cache::write(api.server(), &api.token, &key, &json!({"slug": created}))?;
+    if !force && let Some(known) = crate::project_activation::cached(api, tenant, &checkout) {
+        return Ok(known);
     }
-    Ok(created)
+    if api.offline() {
+        if request_outbox::has_project_init(api.server(), &base, &slug)? {
+            return Ok(slug);
+        }
+        bail!("no cached project identity for this checkout; reconnect and retry");
+    }
+    match crate::project_activation::lookup(api, tenant, &checkout)? {
+        Some(known) => Ok(known),
+        None => bail!(
+            "{}",
+            crate::project_activation::refusal(api, tenant, &checkout)
+        ),
+    }
 }
 
 pub(crate) fn cache_key(tenant: &str, path: &str, remote: Option<&str>) -> String {

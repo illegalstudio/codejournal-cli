@@ -5,8 +5,7 @@ pub fn render(data: &Value, label: &str) -> String {
     let Some(projects) = data["projects"].as_object() else {
         return format!("{}Nothing happened in this window.\n", lines.join("\n"));
     };
-    let feedback = data["feedback"].as_array();
-    if projects.is_empty() && feedback.is_none_or(Vec::is_empty) {
+    if projects.is_empty() {
         lines.push("Nothing happened in this window.".into());
         return lines.join("\n") + "\n";
     }
@@ -65,16 +64,6 @@ pub fn render(data: &Value, label: &str) -> String {
                 lines.push(format!("- {}", text(&row["title"])));
             }
             lines.push(String::new());
-        }
-    }
-    if let Some(feedback) = feedback.filter(|items| !items.is_empty()) {
-        lines.extend(["## Feedback on Code Journal".into(), String::new()]);
-        for row in feedback {
-            lines.push(format!(
-                "- [{}] {}",
-                text(&row["category"]),
-                text(&row["title"])
-            ));
         }
     }
     lines.join("\n").trim_end().to_owned() + "\n"

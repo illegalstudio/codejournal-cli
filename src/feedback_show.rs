@@ -11,14 +11,13 @@ pub fn show(api: &Api, tenant: &str, id: &str, json_mode: bool) -> Result<()> {
     let item = &response["feedback"];
     let mut lines = vec![
         format!("id:        {}", string(&item["id"]).replace('-', "")),
-        format!(
-            "project:   {}",
-            item["project_slug"].as_str().unwrap_or("no project")
-        ),
         format!("status:    {}", string(&item["status"])),
         format!("category:  {}", string(&item["category"])),
         format!("agent:     {}", item["agent"].as_str().unwrap_or("unknown")),
-        format!("host:      {}", item["host"].as_str().unwrap_or("unknown")),
+        format!(
+            "cli:       {}",
+            item["cli_version"].as_str().unwrap_or("unknown")
+        ),
         format!("created:   {}", string(&item["created_at"])),
         format!("updated:   {}", string(&item["updated_at"])),
         String::new(),

@@ -106,23 +106,40 @@ class AutoProjectTest(unittest.TestCase):
                                "--body", "Synthetic body"], cwd=self.repo, env=self.env,
                               capture_output=True, text=True, timeout=8)
 
-    def test_first_write_creates_repository_project(self):
+    def test_first_write_in_a_new_repository_creates_nothing(self):
+        Handler.unresolved = 99
+        result = self.run_add()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Code Journal is not active for this repository", result.stderr)
+        self.assertIn("cj project activate", result.stderr)
+        self.assertEqual(Handler.calls, [])
+        self.assertFalse((self.base / "state" / "codejournal" / "requests").exists()
+                         and any((self.base / "state" / "codejournal" / "requests").glob("*.json")))
+
+    def test_first_write_of_a_registered_repository_uses_its_project(self):
+        Handler.created = True
         result = self.run_add()
         self.assertEqual(result.returncode, 0, result.stderr)
-        paths = [path for path, _ in Handler.calls]
-        self.assertEqual(paths, [
-            "/api/v1/tenants/demo/projects",
-            "/api/v1/tenants/demo/projects/new-project/entries",
-        ])
-        self.assertEqual(Handler.calls[0][1]["path"], str(self.repo.resolve()))
-        self.assertEqual(Handler.calls[0][1]["kind"], "main")
+        self.assertEqual([path for path, _ in Handler.calls], ["/api/v1/tenants/demo/projects/new-project/entries"])
 
-    def test_offline_first_write_queues_project_before_entry(self):
+    def test_offline_first_write_without_identity_queues_nothing(self):
+        result = self.run_add("--offline")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no cached project identity", result.stderr)
+        self.assertFalse(any((self.base / "state" / "codejournal" / "requests").glob("*.json")))
+        self.assertEqual(Handler.calls, [])
+
+    def init_offline(self):
+        result = subprocess.run([self.binary, "--offline", "project", "init"], cwd=self.repo,
+                                env=self.env, capture_output=True, text=True, timeout=8)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_offline_write_after_offline_init_queues_behind_it(self):
+        self.init_offline()
         result = self.run_add("--offline")
         self.assertEqual(result.returncode, 0, result.stderr)
         queued = sorted((self.base / "state" / "codejournal" / "requests").glob("*.json"))
-        paths = [json.loads(path.read_text())["path"] for path in queued]
-        self.assertEqual(paths, [
+        self.assertEqual([json.loads(path.read_text())["path"] for path in queued], [
             "/api/v1/tenants/demo/projects",
             "/api/v1/tenants/demo/projects/new-project/entries",
         ])
@@ -140,17 +157,18 @@ class AutoProjectTest(unittest.TestCase):
 
     def test_collision_uses_canonical_slug_for_first_write(self):
         Handler.canonical = "new-project-2"
+        Handler.created = True
         result = self.run_add()
         self.assertEqual(result.returncode, 0, result.stderr)
         again = self.run_add()
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertEqual([path for path, _ in Handler.calls], [
-            "/api/v1/tenants/demo/projects",
             "/api/v1/tenants/demo/projects/new-project-2/entries",
             "/api/v1/tenants/demo/projects/new-project-2/entries",
         ])
 
     def test_offline_collision_rewrites_queued_paths_on_replay(self):
+        self.init_offline()
         self.assertEqual(self.run_add("--offline").returncode, 0)
         Handler.canonical = "new-project-2"
         synced = subprocess.run([self.binary, "sync"], cwd=self.repo, env=self.env,
@@ -163,6 +181,7 @@ class AutoProjectTest(unittest.TestCase):
 
     def test_compact_bootstrap_acknowledgement_preserves_canonical_project_mapping(self):
         self.env['CODE_JOURNAL_AUTO_SYNC'] = 'off'
+        self.init_offline()
         self.assertEqual(self.run_add('--offline').returncode, 0)
         Handler.canonical = 'new-project-2'
         full = Handler.do_POST
@@ -199,22 +218,23 @@ class AutoProjectTest(unittest.TestCase):
                                 cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=8)
         self.assertEqual(cached.returncode, 0, cached.stderr)
 
-    def test_brief_retries_registration_without_creating_a_project(self):
+    def test_brief_in_a_new_repository_offers_activation_without_creating_a_project(self):
         Handler.unresolved = 1
         result = subprocess.run([self.binary, "brief"], cwd=self.repo, env=self.env,
                                 capture_output=True, text=True, timeout=8)
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Code Journal is not active for this repository", result.stdout)
+        self.assertIn("cj project activate", result.stdout)
         reads = [path for path in Handler.get_calls if '/projects/resolve?' in path]
-        self.assertEqual(len(reads), 2)
-        self.assertFalse(any(path.endswith('/projects') for path, _ in Handler.calls))
+        self.assertEqual(len(reads), 1)
+        self.assertEqual(Handler.calls, [])
 
-    def test_unregistered_checkout_explains_retry_and_registration(self):
+    def test_unregistered_checkout_read_explains_activation(self):
         Handler.unresolved = 3
-        result = subprocess.run([self.binary, "brief"], cwd=self.repo, env=self.env,
+        result = subprocess.run([self.binary, "project", "show"], cwd=self.repo, env=self.env,
                                 capture_output=True, text=True, timeout=8)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('retry shortly', result.stderr)
-        self.assertIn('cj project init', result.stderr)
+        self.assertIn('cj project activate', result.stderr)
         self.assertEqual(Handler.calls, [])
 
     def test_path_add_uses_resolved_project_slug(self):
