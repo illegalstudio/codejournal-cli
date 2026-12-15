@@ -28,7 +28,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             platform: windows-x64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+    timeout-minutes: 80
     defaults:
       run:
         shell: bash
@@ -66,12 +66,16 @@ jobs:
           export CJ_DELEGATION_TEST_BINARY="$PWD/target/${{ matrix.target }}/release/cj"
           export TMPDIR=/tmp
           PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests python3 -m unittest test_delegation_bundled test_delegation_fallback
-      - name: Sign macOS binary when credentials are configured
+      - name: Sign and notarize the macOS binary
         if: runner.os == 'macOS'
+        timeout-minutes: 50
         env:
-          CLI_MACOS_P12: ${{ secrets.CLI_MACOS_P12 }}
-          CLI_MACOS_P12_PASSWORD: ${{ secrets.CLI_MACOS_P12_PASSWORD }}
-          CLI_MACOS_SIGNING_IDENTITY: ${{ secrets.CLI_MACOS_SIGNING_IDENTITY }}
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: bash scripts/release/sign-macos.sh 'target/${{ matrix.target }}/release/cj'
       - name: Verify the release binary
         run: |

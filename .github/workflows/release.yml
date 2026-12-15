@@ -125,6 +125,10 @@ jobs:
         run: |
           sh install.sh
           "$CJ_INSTALL_DIR/cj" --version
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            codesign --verify --strict "$CJ_INSTALL_DIR/cj"
+            codesign --display --verbose=2 "$CJ_INSTALL_DIR/cj" 2>&1 | grep '^Authority=Developer ID Application'
+          fi
       - name: Install through Homebrew
         if: runner.os == 'macOS'
         env:
