@@ -30,10 +30,9 @@ pub fn run(explicit_server: Option<&str>) -> Result<()> {
         .send()?;
     let request: DeviceRequest = serde_json::from_value(payload(response)?)?;
     // The page asks the user to type the code: a code carried in a link is how device-code phishing works.
-    let code = display_code(&request.user_code);
     crate::stdout::println!(
-        "Open {}\nThen type this code: {code}",
-        request.verification_uri
+        "{}",
+        login_instructions(&request.verification_uri, &request.user_code)
     );
     let _ = webbrowser::open(&request.verification_uri);
     let deadline = Instant::now() + Duration::from_secs(request.expires_in);
@@ -65,6 +64,17 @@ pub fn run(explicit_server: Option<&str>) -> Result<()> {
         return Ok(());
     }
     bail!("device code expired; run cj login again")
+}
+
+/// A link clicked inside another app (an agent's chat, for example) can open a sandboxed tab
+/// where the page cannot sign in, so the address is to be typed or pasted into a new tab.
+fn login_instructions(verification_uri: &str, user_code: &str) -> String {
+    format!(
+        "Open {verification_uri} in a new browser tab.\n\
+         Type or paste the address: a link clicked inside another app can open a tab that cannot sign in.\n\
+         Then type this code: {}",
+        display_code(user_code)
+    )
 }
 
 /// Groups the code in blocks of four, which the approval page also accepts.
@@ -99,6 +109,15 @@ mod tests {
     #[test]
     fn the_printed_code_is_grouped_for_typing() {
         assert_eq!(display_code("ABCDEF123456"), "ABCD-EF12-3456");
+    }
+
+    #[test]
+    fn login_instructions_ask_for_a_new_tab_and_carry_no_code_in_the_address() {
+        let text = login_instructions("https://codejournal.online/device", "ABCDEF123456");
+        assert!(text.starts_with("Open https://codejournal.online/device in a new browser tab.\n"));
+        assert!(text.contains("Type or paste the address"));
+        assert!(text.ends_with("Then type this code: ABCD-EF12-3456"));
+        assert!(!text.contains("?code="));
     }
 
     #[test]
