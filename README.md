@@ -82,7 +82,7 @@ cj setup agents --dry-run
 cj setup agents
 ```
 
-Login opens browser approval for the device and saves the selected service and workspace. Tokens use the system keyring where available, with a user-only file fallback. `cj logout` revokes the device token.
+Login opens the approval page in your browser and prints a code: type it there, check where the request came from, and choose the workspace. The CLI saves the selected service and workspace. Tokens use the system keyring where available, with a user-only file fallback. `cj logout` revokes the device token.
 
 Configuration and local state live in the platform's folders: `~/.config/codejournal` and `~/.local/state/codejournal` on Linux, `~/Library/Application Support/com.illegalstudio.codejournal` on macOS. An absolute `XDG_CONFIG_HOME` or `XDG_STATE_HOME` moves them to its `codejournal` folder on every platform; on macOS an existing login in Application Support stays in use until that XDG folder holds a configuration.
 `cj login` connects to https://codejournal.online unless this machine has already saved another service. To use a different Code Journal service, pass its URL once with `cj --server URL login`; later commands reuse the saved service.

@@ -29,9 +29,13 @@ pub fn run(explicit_server: Option<&str>) -> Result<()> {
         .header("Accept", "application/json")
         .send()?;
     let request: DeviceRequest = serde_json::from_value(payload(response)?)?;
-    let url = format!("{}?code={}", request.verification_uri, request.user_code);
-    crate::stdout::println!("Open {url}\nConfirm code: {}", request.user_code);
-    let _ = webbrowser::open(&url);
+    // The page asks the user to type the code: a code carried in a link is how device-code phishing works.
+    let code = display_code(&request.user_code);
+    crate::stdout::println!(
+        "Open {}\nThen type this code: {code}",
+        request.verification_uri
+    );
+    let _ = webbrowser::open(&request.verification_uri);
     let deadline = Instant::now() + Duration::from_secs(request.expires_in);
     while Instant::now() < deadline {
         thread::sleep(Duration::from_secs(request.interval.max(5)));
@@ -63,6 +67,15 @@ pub fn run(explicit_server: Option<&str>) -> Result<()> {
     bail!("device code expired; run cj login again")
 }
 
+/// Groups the code in blocks of four, which the approval page also accepts.
+fn display_code(code: &str) -> String {
+    code.as_bytes()
+        .chunks(4)
+        .map(String::from_utf8_lossy)
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
 fn payload(response: reqwest::blocking::Response) -> Result<Value> {
     let status = response.status();
     let value = response.json().unwrap_or(Value::Null);
@@ -82,6 +95,11 @@ fn checked_payload(status: StatusCode, value: Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_printed_code_is_grouped_for_typing() {
+        assert_eq!(display_code("ABCDEF123456"), "ABCD-EF12-3456");
+    }
 
     #[test]
     fn credentials_are_preserved_but_errors_are_redacted_and_actionable() {
